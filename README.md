@@ -93,6 +93,7 @@ The agent only processes the owner's items. Invited users, and the demo, write t
 
 - Serbian and English interface (listings themselves are always in Serbian), and a light, dark or system theme. Both are remembered in a cookie and rendered on the server, so there's no flash on load.
 - Built for a phone first: a bottom navigation bar, large touch targets and forms that work with one thumb.
+- Add it to the home screen (Safari → Share → "Add to Home Screen") and it opens like an app, with its own icon and without the browser's bars. The same logo is the favicon.
 
 ## Privacy and security
 
@@ -190,6 +191,7 @@ To try the demo locally, sign in as the owner, open **Settings → Users** ("Kor
 | `npm run db:studio`            | Opens Prisma Studio                                                    |
 | `npm run agent`                | The processing script, see [docs/PROCESSING.md](docs/PROCESSING.md)    |
 | `node scripts/demo-images.mjs` | Draws the demo account's sample photos into `public/demo/`             |
+| `npx tsx scripts/app-icons.ts` | Makes the favicon and the home-screen icons from `src/lib/logo.ts`     |
 | `npm run lint`                 | ESLint                                                                 |
 | `npm run typecheck`            | TypeScript check without emitting files                                |
 | `npm test`                     | Runs the Vitest tests once (`npm run test:watch` to keep them running) |
@@ -206,12 +208,15 @@ prisma/
   migrations/          SQL migrations
   seed.ts              the owner's account from .env
 public/demo/           the demo account's sample photos
+public/icons/          home-screen icons for the web app manifest
 scripts/
   agent.ts             processing script: list, pull, render, push
   demo-images.mjs      draws the demo photos
+  app-icons.ts         makes the favicon and the home-screen icons from the logo
 src/
   app/
     page.tsx           landing page
+    manifest.ts        web app manifest; icon.svg, favicon.ico and apple-icon.png sit next to it
     login/             sign-in, with the demo button
     join/, reset/      joining with an invitation, setting a new password
     (app)/             signed-in area: items list, item details with the sales panel, new and
@@ -246,6 +251,7 @@ src/
     agent.ts           agent token check, the owner-only filter and the listing schema
     photo-edit.ts      straightening and crop geometry for the script
     image-info.ts      image type and size from the first bytes
+    logo.ts            the logo drawing, shared by the header and the icon script
   proxy.ts             sends visitors without a session to the sign-in page
   **/*.test.ts         Vitest tests, next to the code they test
 ```

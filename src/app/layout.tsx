@@ -12,6 +12,8 @@ export async function generateMetadata(): Promise<Metadata> {
     title: { default: `${SITE_NAME} – ${m.meta.title}`, template: `%s · ${SITE_NAME}` },
     description: m.meta.description,
     applicationName: SITE_NAME,
+    // The icons and the manifest come from icon.svg, favicon.ico, apple-icon.png and manifest.ts.
+    appleWebApp: { capable: true, title: SITE_NAME, statusBarStyle: 'default' },
   };
 }
 

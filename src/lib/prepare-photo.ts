@@ -108,6 +108,17 @@ type StageOptions = {
   signal?: AbortSignal;
 };
 
+/** The Blob client only reports that an upload failed; the app can say why (storage full …). */
+async function refusalReason() {
+  try {
+    const response = await fetch('/api/uploads/token');
+    const body = (await response.json()) as { error?: string | null };
+    return body.error ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export async function stagePhoto(
   prepared: PreparedPhoto,
   { direct, onProgress, signal }: StageOptions,
@@ -134,7 +145,7 @@ export async function stagePhoto(
       ]);
     } catch (error) {
       if (signal?.aborted) throw error;
-      throw new UploadError(null);
+      throw new UploadError(await refusalReason());
     }
     return { full, thumb };
   }

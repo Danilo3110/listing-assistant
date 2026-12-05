@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { LoaderCircle, PenLine, Pencil } from 'lucide-react';
+import { PenLine, Pencil } from 'lucide-react';
 import { useI18n } from '@/i18n/client';
 import { saveListing } from '@/lib/item-actions';
 import type { Comparable } from '@/lib/items';
@@ -14,6 +14,8 @@ import {
 } from '@/lib/listing';
 import CopyButton from './CopyButton';
 import { fieldError, ghostButton, hint, input, label, primaryButton } from './styles';
+import { Block } from './Block';
+import { Spinner } from './Spinner';
 
 export type ListingView = {
   title: string;
@@ -31,26 +33,6 @@ type Props = {
   /** Used when the owner starts a listing from scratch. */
   draft: ListingFormValues;
 };
-
-export function Block({
-  title,
-  action,
-  children,
-}: {
-  title: string;
-  action?: React.ReactNode;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="border-t border-line pt-4 first:border-t-0 first:pt-0">
-      <div className="mb-2 flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <h3 className="text-[0.82rem] font-bold tracking-wide text-muted uppercase">{title}</h3>
-        {action}
-      </div>
-      {children}
-    </div>
-  );
-}
 
 /** The listing ready to copy, and its edit form; without one, the owner can write it here. */
 export default function ListingText({ itemId, listing, draft }: Props) {
@@ -265,7 +247,7 @@ export default function ListingText({ itemId, listing, draft }: Props) {
 
       <div className="flex flex-wrap gap-3">
         <button type="submit" disabled={busy} className={primaryButton}>
-          {busy && <LoaderCircle size={18} aria-hidden="true" className="animate-spin" />}
+          {busy && <Spinner />}
           {text.save}
         </button>
         <button type="button" onClick={() => setEditing(false)} className={ghostButton}>

@@ -77,9 +77,10 @@ The agent only processes the owner's items. Invited users, and the demo, write t
 
 ### Storage and backups
 
-- Settings shows how much of the free Blob plan is used: stored bytes and this month's uploads. Just before either limit the app stops taking new photos, because Vercel locks the whole store once a free limit is passed and every photo would stop loading.
+- **Admin → Storage** shows how much of the free Blob plan is used: stored bytes and this month's Blob operations. Every upload and folder listing is counted in the database as it happens. Just before either limit the app stops taking new photos, because Vercel locks the whole store for 30 days once a free limit is passed and every photo would stop loading.
+- Photos uploaded from the form for an item that's never saved are recorded and deleted after a day, without listing the store. A button in Admin → Storage clears the ones left from before that record.
 - `npm run agent -- backup` saves everything on the owner's computer: one JSON file with the items, listings, sales and settings, and every photo with its thumbnail. It downloads only what isn't there yet, so running it again is quick.
-- Photos are deleted only when you delete the item, or when you press "Delete large photos of sold items" in Settings. That button takes only photos the backup has already saved, and keeps the thumbnails, so sold items still show in the list and the analytics.
+- Photos are deleted only when you delete the item, or when you press "Delete large photos of sold items" in Admin → Storage. That button takes only photos the backup has already saved, and keeps the thumbnails, so sold items still show in the list and the analytics.
 
 ### Analytics
 
@@ -189,7 +190,7 @@ npm run dev          # http://127.0.0.1:5186
 
 The dev server also listens on your local network, so you can open it on your phone (`http://<your computer's IP>:5186`) and add items with the real camera. On Windows, `start.cmd` installs the dependencies on first run, starts the server and opens the browser.
 
-To try the demo locally, sign in as the owner, open **Settings → Users** ("Korisnici") and create the demo account.
+To try the demo locally, sign in as the owner, open **Admin → Users** ("Korisnici") and create the demo account.
 
 | Script                         | What it does                                                           |
 | ------------------------------ | ---------------------------------------------------------------------- |
@@ -231,7 +232,7 @@ src/
     login/             sign-in with the demo button, and the two-step code page
     join/, reset/      joining with an invitation, setting a new password
     (app)/             signed-in area: items list, item details with the sales panel, new and
-                       edit forms, analytics, settings, users (owner only)
+                       edit forms, analytics, settings, and admin (users, storage; owner only)
     api/uploads/       photo uploads before an item is saved (Blob token, or local in development)
     api/items/         zip download of an item's photos
     api/photos/        serves a photo (signed Blob link or local file)

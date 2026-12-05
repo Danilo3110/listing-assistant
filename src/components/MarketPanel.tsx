@@ -5,7 +5,6 @@ import {
   BadgeCheck,
   Ban,
   ExternalLink,
-  LoaderCircle,
   Pause,
   Pencil,
   Play,
@@ -39,8 +38,9 @@ import {
   undoLastEvent,
   type MarketResult,
 } from '@/lib/market-actions';
-import { Block } from './ListingText';
+import { Block } from './Block';
 import { chip, ghostButton, hint, iconButton, input, label, primaryButton } from './styles';
+import { Spinner } from './Spinner';
 
 export type PanelEvent = { id: number; type: EventType; date: Date; price: number | null };
 export type PanelPosting = { id: number; platform: Platform; url: string | null };
@@ -303,9 +303,7 @@ export default function MarketPanel({
           <Alert error={action.error} failed={action.failed} />
           <div className="flex flex-wrap gap-3">
             <button type="submit" disabled={action.pending} className={primaryButton}>
-              {action.pending && (
-                <LoaderCircle size={18} aria-hidden="true" className="animate-spin" />
-              )}
+              {action.pending && <Spinner />}
               {m.common.save}
             </button>
             <button type="button" onClick={() => setOpen(null)} className={ghostButton}>
@@ -450,7 +448,7 @@ function Postings({ itemId, postings }: { itemId: number; postings: PanelPosting
       <Alert error={action.error} failed={action.failed} />
       <div className="flex flex-wrap gap-3">
         <button type="submit" disabled={action.pending} className={primaryButton}>
-          {action.pending && <LoaderCircle size={18} aria-hidden="true" className="animate-spin" />}
+          {action.pending && <Spinner />}
           {m.common.save}
         </button>
         <button type="button" onClick={() => setEditing(null)} className={ghostButton}>

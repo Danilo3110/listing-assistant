@@ -1,7 +1,7 @@
 'use client';
 
 import { useActionState } from 'react';
-import { KeyRound, LoaderCircle, UserPlus } from 'lucide-react';
+import { KeyRound, UserPlus } from 'lucide-react';
 import { useI18n } from '@/i18n/client';
 import {
   joinWithInvite,
@@ -11,7 +11,8 @@ import {
   type ResetState,
 } from '@/lib/invite-actions';
 import PasswordInput from './PasswordInput';
-import { card, fieldError, hint, input, label, primaryButton } from './styles';
+import { card, errorAlert, fieldError, hint, input, label, primaryButton } from './styles';
+import { Spinner } from './Spinner';
 
 type Props = { mode: 'join'; token: string } | { mode: 'reset'; token: string; email: string };
 
@@ -40,7 +41,7 @@ export default function JoinForm(props: Props) {
     { type, ...attributes }: React.InputHTMLAttributes<HTMLInputElement>,
     help?: string,
   ) => {
-    const props = {
+    const inputProps = {
       id: `join-${name}`,
       name,
       required: true,
@@ -51,10 +52,14 @@ export default function JoinForm(props: Props) {
     };
     return (
       <div>
-        <label htmlFor={props.id} className={label}>
+        <label htmlFor={inputProps.id} className={label}>
           {title}
         </label>
-        {type === 'password' ? <PasswordInput {...props} /> : <input type={type} {...props} />}
+        {type === 'password' ? (
+          <PasswordInput {...inputProps} />
+        ) : (
+          <input type={type} {...inputProps} />
+        )}
         {help && <p className={hint}>{help}</p>}
         {errors[name] && (
           <p id={`join-${name}-error`} className={fieldError}>
@@ -105,16 +110,13 @@ export default function JoinForm(props: Props) {
         autoComplete: 'new-password',
       })}
       {errors.form && (
-        <p
-          role="alert"
-          className="rounded-xl bg-danger-soft px-4 py-3 text-[0.92rem] font-semibold text-danger"
-        >
+        <p role="alert" className={errorAlert}>
           {text.errors[errors.form]}
         </p>
       )}
       <button type="submit" disabled={pending} className={`${primaryButton} w-full`}>
         {pending ? (
-          <LoaderCircle size={18} aria-hidden="true" className="animate-spin" />
+          <Spinner />
         ) : join ? (
           <UserPlus size={18} aria-hidden="true" />
         ) : (

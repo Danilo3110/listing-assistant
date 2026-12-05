@@ -45,7 +45,7 @@ function Meter({
   );
 }
 
-/** Photo storage use against the free-tier limits, for the owner. */
+/** Photo storage use against the free-plan limits, for the admin. */
 export default async function StorageMeter() {
   const user = await requireUser();
   const [usage, summary, { m, format, plural, bytes, compact }] = await Promise.all([
@@ -53,9 +53,9 @@ export default async function StorageMeter() {
     freeSpaceSummary(user.id),
     getI18n(),
   ]);
-  const text = m.settings.storage;
+  const text = m.admin.storage;
   return (
-    <section className={`${card} mt-5 grid gap-4`} aria-labelledby="storage-title">
+    <section className={`${card} grid gap-4`} aria-labelledby="storage-title">
       <div>
         <h2 id="storage-title" className="text-lg">
           {text.title}
@@ -69,12 +69,12 @@ export default async function StorageMeter() {
         text={format(text.of, { used: bytes(usage.bytes), limit: bytes(BLOB_LIMITS.bytes) })}
       />
       <Meter
-        label={text.uploads}
-        value={usage.uploads}
-        max={BLOB_LIMITS.uploadsPerMonth}
+        label={text.operations}
+        value={usage.operations}
+        max={BLOB_LIMITS.operationsPerMonth}
         text={format(text.of, {
-          used: compact(usage.uploads),
-          limit: compact(BLOB_LIMITS.uploadsPerMonth),
+          used: compact(usage.operations),
+          limit: compact(BLOB_LIMITS.operationsPerMonth),
         })}
       />
       <p className="text-[0.88rem] text-muted">{text.note}</p>

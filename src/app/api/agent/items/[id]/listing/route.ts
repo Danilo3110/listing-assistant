@@ -1,20 +1,28 @@
-import { AGENT_ITEMS, isAgentRequest, listingSchema, unauthorized } from '@/lib/agent';
+import {
+  AGENT_SOURCE,
+  isAgentRequest,
+  listingSchema,
+  sourceVersion,
+  unauthorized,
+} from '@/lib/agent';
+import {
+  changedSincePull,
+  findAgentItem,
+  lockItem,
+  missingVersion,
+  pulledVersion,
+} from '@/lib/agent-items';
 import { db } from '@/lib/db';
 
+// ?source=<sourceVersion from the pull>. If the owner changed the item or its listing since, nothing
+// is saved: their edit wins and the agent pulls again.
 export async function PUT(
   request: Request,
   context: RouteContext<'/api/agent/items/[id]/listing'>,
 ) {
   if (!isAgentRequest(request)) return unauthorized();
-
-  const id = Number((await context.params).id);
-  const item = Number.isInteger(id)
-    ? await db.item.findFirst({
-        where: { id, ...AGENT_ITEMS },
-        select: { id: true, status: true, updatedAt: true },
-      })
-    : null;
-  if (!item) return Response.json({ error: 'Not found.' }, { status: 404 });
+  const pulled = pulledVersion(request);
+  if (!pulled) return missingVersion();
 
   const result = listingSchema.safeParse(await request.json().catch(() => null));
   if (!result.success) {
@@ -34,20 +42,30 @@ export async function PUT(
     ownerEdited: false,
   };
 
-  // The item's updatedAt from the pull. If the owner edited the item since, the listing is saved
-  // but the item stays waiting, so the new details get processed too.
-  const pulled = new URL(request.url).searchParams.get('updatedAt');
-  const outdated = pulled !== null && new Date(pulled).getTime() !== item.updatedAt.getTime();
+  const outcome = await db.$transaction(async (tx) => {
+    await lockItem(tx, context.params);
+    const item = await findAgentItem(
+      context.params,
+      { ...AGENT_SOURCE, id: true, status: true },
+      tx,
+    );
+    if (!item) return 'missing' as const;
+    if (sourceVersion(item) !== pulled) return 'changed' as const;
 
-  const [, updated] = await db.$transaction([
-    db.listing.upsert({ where: { itemId: id }, create: { itemId: id, ...data }, update: data }),
-    db.item.update({
-      where: { id },
-      data: outdated
-        ? { listingOutdated: true }
-        : { status: item.status === 'WAITING' ? 'READY' : item.status, listingOutdated: false },
-      select: { updatedAt: true },
-    }),
-  ]);
-  return Response.json({ ok: true, outdated, updatedAt: updated.updatedAt });
+    await tx.listing.upsert({
+      where: { itemId: item.id },
+      create: { itemId: item.id, ...data },
+      update: data,
+    });
+    const saved = await tx.item.update({
+      where: { id: item.id },
+      data: { status: item.status === 'WAITING' ? 'READY' : item.status, listingOutdated: false },
+      select: AGENT_SOURCE,
+    });
+    return { version: sourceVersion(saved) };
+  });
+
+  if (outcome === 'missing') return Response.json({ error: 'Not found.' }, { status: 404 });
+  if (outcome === 'changed') return changedSincePull();
+  return Response.json({ ok: true, sourceVersion: outcome.version });
 }

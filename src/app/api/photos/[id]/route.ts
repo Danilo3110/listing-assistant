@@ -1,6 +1,6 @@
 import { db } from '@/lib/db';
 import { slugify } from '@/lib/format';
-import { contentTypeOf } from '@/lib/photos';
+import { contentTypeOf, extensionOf } from '@/lib/photos';
 import { getUser } from '@/lib/session';
 import { getStorage } from '@/lib/storage';
 
@@ -54,8 +54,7 @@ export async function GET(request: Request, context: RouteContext<'/api/photos/[
   if (download) {
     const base = slugify(photo.item.name, `stvar-${photo.item.id}`);
     const suffix = photo.kind === 'FINAL' ? '' : '-original';
-    const extension = pathname.split('.').pop();
-    const name = `${base}${suffix}-${String(photo.position).padStart(2, '0')}.${extension}`;
+    const name = `${base}${suffix}-${String(photo.position).padStart(2, '0')}.${extensionOf(pathname)}`;
     headers.set('Content-Disposition', `attachment; filename="${name}"`);
   }
   return new Response(file.body, { headers });

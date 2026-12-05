@@ -1,12 +1,13 @@
 'use client';
 
 import { useActionState } from 'react';
-import { LoaderCircle, LogIn } from 'lucide-react';
+import { LogIn } from 'lucide-react';
 import { useI18n } from '@/i18n/client';
 import { signIn, type SignInState } from '@/lib/auth-actions';
 import DemoButton from './DemoButton';
 import PasswordInput from './PasswordInput';
-import { card, input, label, primaryButton } from './styles';
+import { card, errorAlert, input, label, primaryButton } from './styles';
+import { BusyIcon } from './Spinner';
 
 const INITIAL_STATE: SignInState = { error: null, email: '' };
 
@@ -56,19 +57,12 @@ export default function LoginForm({ passwordChanged = false }: { passwordChanged
         />
       </div>
       {state.error && (
-        <p
-          role="alert"
-          className="rounded-xl bg-danger-soft px-4 py-3 text-[0.92rem] font-semibold text-danger"
-        >
+        <p role="alert" className={errorAlert}>
           {m.login.errors[state.error]}
         </p>
       )}
       <button type="submit" disabled={pending} className={`${primaryButton} w-full`}>
-        {pending ? (
-          <LoaderCircle size={18} aria-hidden="true" className="animate-spin" />
-        ) : (
-          <LogIn size={18} aria-hidden="true" />
-        )}
+        <BusyIcon icon={LogIn} busy={pending} />
         {m.login.submit}
       </button>
     </form>

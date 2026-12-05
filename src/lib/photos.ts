@@ -105,6 +105,11 @@ export async function removePhotos(
   await db.photo.deleteMany({ where: { id: { in: photos.map((photo) => photo.id) } } });
 }
 
+/** "items/1/final/x-full.jpg" -> "jpg". */
+export function extensionOf(pathname: string) {
+  return pathname.split('.').pop() ?? 'jpg';
+}
+
 export function contentTypeOf(pathname: string) {
   if (pathname.endsWith('.png')) return 'image/png';
   if (pathname.endsWith('.webp')) return 'image/webp';

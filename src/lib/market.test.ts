@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  readEventInput,
+  readPostingInput,
   checkEvent,
   currentPrice,
   daysOnSale,
@@ -225,5 +227,29 @@ describe('soldFields', () => {
       soldPrice: null,
       soldAt: null,
     });
+  });
+});
+
+describe('readEventInput and readPostingInput', () => {
+  it('pass the item page’s values through', () => {
+    const event = {
+      type: 'POSTED',
+      date: '2026-12-05',
+      price: '8.000',
+      postings: [{ platform: 'KUPUJEMPRODAJEM', url: '' }],
+    };
+    expect(readEventInput(event)).toEqual(event);
+    expect(readPostingInput({ id: 3, platform: 'OTHER', url: 'https://x.rs' })).toEqual({
+      id: 3,
+      platform: 'OTHER',
+      url: 'https://x.rs',
+    });
+  });
+
+  it('refuse what the page never sends', () => {
+    expect(readEventInput(null)).toBeNull();
+    expect(readEventInput({ type: 'SOLD', date: '2026-12-05', price: 7000 })).toBeNull();
+    expect(readEventInput({ type: 'POSTED', date: '2026-12-05', postings: 'kp' })).toBeNull();
+    expect(readPostingInput({ id: 'x', platform: 'OTHER', url: '' })).toBeNull();
   });
 });

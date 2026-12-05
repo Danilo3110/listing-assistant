@@ -1,20 +1,15 @@
-import { AGENT_ITEMS, isAgentRequest, unauthorized } from '@/lib/agent';
+import { AGENT_SOURCE, isAgentRequest, sourceVersion, unauthorized } from '@/lib/agent';
+import { changedSincePull, findAgentItem, missingVersion, pulledVersion } from '@/lib/agent-items';
 import { MAX_PHOTOS } from '@/lib/catalog';
 import { db } from '@/lib/db';
 import { addPhoto, PhotoError, removePhotos } from '@/lib/photos';
 
 type Context = RouteContext<'/api/agent/items/[id]/final-photos'>;
 
-async function findItem(context: Context) {
-  const id = Number((await context.params).id);
-  if (!Number.isInteger(id)) return null;
-  return db.item.findFirst({ where: { id, ...AGENT_ITEMS }, select: { id: true } });
-}
-
 // Multipart `photo` + `thumb`. Positions follow upload order, so the first upload is the cover.
 export async function POST(request: Request, context: Context) {
   if (!isAgentRequest(request)) return unauthorized();
-  const item = await findItem(context);
+  const item = await findAgentItem(context.params, { id: true });
   if (!item) return Response.json({ error: 'Not found.' }, { status: 404 });
 
   const count = await db.photo.count({ where: { itemId: item.id, kind: 'FINAL' } });
@@ -32,15 +27,24 @@ export async function POST(request: Request, context: Context) {
   }
 }
 
+// ?source=<sourceVersion from the pull>: an item changed since keeps its photos.
 export async function DELETE(request: Request, context: Context) {
   if (!isAgentRequest(request)) return unauthorized();
-  const item = await findItem(context);
+  const pulled = pulledVersion(request);
+  if (!pulled) return missingVersion();
+  const item = await findAgentItem(context.params, {
+    ...AGENT_SOURCE,
+    id: true,
+    photos: {
+      orderBy: { position: 'asc' },
+      select: { id: true, pathname: true, thumbPathname: true, kind: true },
+    },
+  });
   if (!item) return Response.json({ error: 'Not found.' }, { status: 404 });
 
-  const photos = await db.photo.findMany({
-    where: { itemId: item.id, kind: 'FINAL' },
-    select: { id: true, pathname: true, thumbPathname: true },
-  });
-  await removePhotos(photos);
-  return Response.json({ removed: photos.length });
+  const originals = item.photos.filter((photo) => photo.kind === 'ORIGINAL');
+  if (sourceVersion({ ...item, photos: originals }) !== pulled) return changedSincePull();
+  const finals = item.photos.filter((photo) => photo.kind === 'FINAL');
+  await removePhotos(finals);
+  return Response.json({ removed: finals.length });
 }

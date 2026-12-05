@@ -1,11 +1,13 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { Check, CircleAlert, ImagePlus, LoaderCircle, RotateCw, X } from 'lucide-react';
+import { Check, CircleAlert, ImagePlus, RotateCw, X } from 'lucide-react';
 import { useI18n } from '@/i18n/client';
 import { MAX_PHOTOS, type CategoryGroup } from '@/lib/catalog';
 import type { PreparedPhoto, StagedPhoto } from '@/lib/prepare-photo';
 import { card, hint } from './styles';
+import { Spinner } from './Spinner';
+import { photoUrl } from './PhotoImg';
 
 /** New photos upload in the background once prepared; saving the item only registers them. */
 export type FormPhoto =
@@ -35,7 +37,7 @@ type Props = {
 };
 
 function previewOf(photo: FormPhoto) {
-  if (photo.kind === 'existing') return `/api/photos/${photo.id}?size=thumb`;
+  if (photo.kind === 'existing') return photoUrl(photo.id, 'thumb');
   return 'prepared' in photo ? photo.prepared.previewUrl : null;
 }
 
@@ -132,7 +134,7 @@ export default function PhotoField({
                   </span>
                 ) : (
                   <span className="grid size-full place-items-center text-muted">
-                    <LoaderCircle size={22} aria-hidden="true" className="animate-spin" />
+                    <Spinner size={22} />
                     <span className="sr-only">{text.preparing}</span>
                   </span>
                 )}
@@ -140,7 +142,7 @@ export default function PhotoField({
                 {photo.kind === 'new' && photo.state === 'uploading' && (
                   <span className="absolute inset-x-0 bottom-0 grid gap-1 bg-gradient-to-t from-black/70 to-transparent px-2 pt-4 pb-1.5 text-[0.72rem] font-bold text-white">
                     <span className="flex items-center gap-1">
-                      <LoaderCircle size={12} aria-hidden="true" className="animate-spin" />
+                      <Spinner size={12} />
                       {photo.progress === null
                         ? text.uploading
                         : format(text.uploadingPercent, { percent: photo.progress })}

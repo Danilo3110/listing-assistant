@@ -8,6 +8,11 @@ type Props = {
   priority?: boolean;
 };
 
+/** The app's address of a stored photo; the route checks that it's the user's own. */
+export function photoUrl(id: string, size: 'thumb' | 'full' = 'full') {
+  return `/api/photos/${id}${size === 'thumb' ? '?size=thumb' : ''}`;
+}
+
 // Plain <img>, not next/image: photos need the session cookie, which the optimizer doesn't send.
 export default function PhotoImg({
   id,
@@ -18,11 +23,10 @@ export default function PhotoImg({
   height,
   priority,
 }: Props) {
-  const src = `/api/photos/${id}${size === 'thumb' ? '?size=thumb' : ''}`;
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      src={src}
+      src={photoUrl(id, size)}
       alt={alt}
       width={width}
       height={height}

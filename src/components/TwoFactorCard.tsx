@@ -7,7 +7,16 @@ import { confirmTwoFactor, startTwoFactor, turnOffTwoFactor } from '@/lib/two-fa
 import CopyButton from './CopyButton';
 import PasswordInput from './PasswordInput';
 import SubmitButton from './SubmitButton';
-import { card, dangerButton, ghostButton, hint, input, label, primaryButton } from './styles';
+import {
+  card,
+  dangerButton,
+  errorAlert,
+  ghostButton,
+  hint,
+  input,
+  label,
+  primaryButton,
+} from './styles';
 
 type Setup = { qr: string; secret: string; backupCodes: string[] };
 
@@ -66,12 +75,12 @@ export default function TwoFactorCard({ enabled }: { enabled: boolean }) {
   }
 
   return (
-    <section className={`${card} mt-5 grid gap-4`} aria-labelledby="two-factor-title">
+    <section className={`${card} grid gap-4`} aria-labelledby="two-factor-title">
       <div className="max-w-xl">
-        <h2 id="two-factor-title" className="flex items-center gap-2 text-lg">
+        <h3 id="two-factor-title" className="flex items-center gap-2 text-lg">
           {enabled && <ShieldCheck size={19} aria-hidden="true" className="text-primary" />}
           {text.title}
-        </h2>
+        </h3>
         <p className="text-[0.92rem] text-muted">{enabled ? text.on : text.intro}</p>
       </div>
 
@@ -161,10 +170,7 @@ export default function TwoFactorCard({ enabled }: { enabled: boolean }) {
       )}
 
       {error && (
-        <p
-          role="alert"
-          className="rounded-xl bg-danger-soft px-4 py-3 text-[0.92rem] font-semibold text-danger"
-        >
+        <p role="alert" className={errorAlert}>
           {error === 'failed' ? m.common.error : text.errors[error]}
         </p>
       )}

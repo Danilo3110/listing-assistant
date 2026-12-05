@@ -1,11 +1,13 @@
 'use client';
 
 import { useActionState } from 'react';
-import { CircleCheck, LoaderCircle } from 'lucide-react';
+import { CircleCheck } from 'lucide-react';
 import { useI18n } from '@/i18n/client';
 import type { SettingsValues } from '@/lib/items';
+import { SETTINGS_MAX } from '@/lib/settings';
 import { saveSettings, type SettingsState } from '@/lib/settings-actions';
 import { card, hint, input, label, primaryButton } from './styles';
+import { Spinner } from './Spinner';
 
 const INITIAL: SettingsState = { status: 'idle' };
 
@@ -19,9 +21,9 @@ export default function SettingsForm({ values }: { values: SettingsValues }) {
   return (
     <form action={formAction} className="grid gap-4">
       <section aria-labelledby="delivery-title" className={`${card} grid gap-5`}>
-        <h2 id="delivery-title" className="text-lg">
+        <h3 id="delivery-title" className="text-lg">
           {text.delivery}
-        </h2>
+        </h3>
         <div>
           <label htmlFor="city" className={label}>
             {text.city}
@@ -29,6 +31,7 @@ export default function SettingsForm({ values }: { values: SettingsValues }) {
           <input
             id="city"
             name="city"
+            maxLength={SETTINGS_MAX.city}
             defaultValue={values.city}
             placeholder={text.cityPlaceholder}
             className={input}
@@ -56,9 +59,9 @@ export default function SettingsForm({ values }: { values: SettingsValues }) {
 
       <section aria-labelledby="fit-title" className={`${card} grid gap-5`}>
         <div>
-          <h2 id="fit-title" className="text-lg">
+          <h3 id="fit-title" className="text-lg">
             {text.fit}
-          </h2>
+          </h3>
           <p className={hint}>{text.fitHint}</p>
         </div>
         <div className="grid gap-5 sm:grid-cols-2">
@@ -69,6 +72,7 @@ export default function SettingsForm({ values }: { values: SettingsValues }) {
             <input
               id="fitHeight"
               name="fitHeight"
+              maxLength={SETTINGS_MAX.fitHeight}
               defaultValue={values.fitHeight}
               placeholder={text.heightPlaceholder}
               className={input}
@@ -81,6 +85,7 @@ export default function SettingsForm({ values }: { values: SettingsValues }) {
             <input
               id="fitWeight"
               name="fitWeight"
+              maxLength={SETTINGS_MAX.fitWeight}
               defaultValue={values.fitWeight}
               placeholder={text.weightPlaceholder}
               className={input}
@@ -94,6 +99,7 @@ export default function SettingsForm({ values }: { values: SettingsValues }) {
           <input
             id="build"
             name="build"
+            maxLength={SETTINGS_MAX.build}
             defaultValue={values.build}
             placeholder={text.buildPlaceholder}
             className={input}
@@ -102,12 +108,13 @@ export default function SettingsForm({ values }: { values: SettingsValues }) {
       </section>
 
       <section aria-labelledby="footer-title" className={`${card} grid gap-3`}>
-        <h2 id="footer-title" className="text-lg">
+        <h3 id="footer-title" className="text-lg">
           {text.footer}
-        </h2>
+        </h3>
         <textarea
           id="footer"
           name="footer"
+          maxLength={SETTINGS_MAX.footer}
           aria-labelledby="footer-title"
           defaultValue={values.footer}
           rows={3}
@@ -118,7 +125,7 @@ export default function SettingsForm({ values }: { values: SettingsValues }) {
 
       <div className="flex flex-wrap items-center gap-3">
         <button type="submit" disabled={pending} className={primaryButton}>
-          {pending && <LoaderCircle size={18} aria-hidden="true" className="animate-spin" />}
+          {pending && <Spinner />}
           {text.save}
         </button>
         <p role="status" className="text-[0.92rem] font-semibold">

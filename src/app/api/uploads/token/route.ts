@@ -8,7 +8,8 @@ import {
 } from '@/lib/photos';
 import { getUser } from '@/lib/session';
 import { usesBlob } from '@/lib/storage';
-import { isStagedKey } from '@/lib/uploads';
+import { countBlobOperations } from '@/lib/storage-usage';
+import { isStagedKey, recordStaged } from '@/lib/uploads';
 
 // Short-lived token for a direct browser upload to Blob, bypassing the 4.5 MB function limit.
 // Signed-in non-demo users only, images only, random keys under uploads/.
@@ -27,6 +28,9 @@ export async function POST(request: Request) {
         const thumb = isStagedKey(pathname, 'thumb');
         if (!thumb && !isStagedKey(pathname, 'full')) throw new PhotoError('badKey');
         await ensureRoom();
+        // Counted when the token is issued: the upload itself goes straight to Blob. A photo over
+        // 8 MB goes up in parts and costs a few more, which the margin below the limit covers.
+        await Promise.all([recordStaged([pathname]), countBlobOperations(1)]);
         return {
           allowedContentTypes: PHOTO_TYPES,
           maximumSizeInBytes: thumb ? MAX_THUMB_BYTES : MAX_PHOTO_BYTES,

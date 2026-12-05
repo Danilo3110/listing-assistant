@@ -48,3 +48,10 @@ describe('validateListing', () => {
     expect(validateListing({ ...VALID, price: 'dogovor' }).errors).toEqual({ price: 'price' });
   });
 });
+
+describe('validateListing with crafted input', () => {
+  it('reads missing or odd fields as empty instead of crashing', () => {
+    expect(validateListing(null).errors).toMatchObject({ title: 'title', price: 'price' });
+    expect(validateListing({ title: 7, description: [], price: {} }).data).toBeNull();
+  });
+});

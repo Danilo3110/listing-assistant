@@ -37,7 +37,7 @@ work/oglas-studio.vercel.app/12-columbia-jakna/
   final/01.jpg     made by render: 2000 px JPEGs (max 4 MB) and 480 px thumbnails
 ```
 
-`backup` writes `data-<date and time>.json` (settings, and every item with its listing, sales and photo list) and downloads every photo and thumbnail to `backups/<app>/photos/<item id>/` (git-ignored). Files already there are skipped, so it's quick to run again. Only after a photo is on disk does the app mark it as backed up: from then on the owner may press "Delete large photos of sold items" in Settings, which keeps the thumbnails. `pull` skips a photo whose large file was deleted that way and says so.
+`backup` writes `data-<date and time>.json` (settings, and every item with its listing, sales and photo list) and downloads every photo and thumbnail to `backups/<app>/photos/<item id>/` (git-ignored). Files already there are skipped, so it's quick to run again. Only after a photo is on disk does the app mark it as backed up: from then on the owner may press "Delete large photos of sold items" in Admin → Storage, which keeps the thumbnails. `pull` skips a photo whose large file was deleted that way and says so.
 
 ## The workflow
 
@@ -182,6 +182,8 @@ Run `npm run agent -- render work/<app>/<folder>`, then look at every `final/*.j
 ### 6. Push
 
 `npm run agent -- push work/<app>/<folder>` replaces the item's listing photos with `final/*.jpg` and then saves `listing.json`. The listing goes last, so an item never shows up as ready with half its photos. A waiting item becomes "Listing ready". Items that are already on sale, paused, taken down or sold keep their status and their sales history. To change only the text, add `--no-photos`.
+
+If the owner edited the item, its photos or its listing text in the app after the pull, the push saves nothing and says so: the owner's edit wins. Pull the item again and process it from the new data. Recording a market step (posted, sold …) in the meantime is not a change.
 
 ### 7. Report
 

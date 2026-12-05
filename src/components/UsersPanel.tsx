@@ -1,13 +1,14 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { KeyRound, LoaderCircle, RotateCcw, Sparkles, UserPlus, X } from 'lucide-react';
+import { KeyRound, RotateCcw, Sparkles, UserPlus, X } from 'lucide-react';
 import { useI18n } from '@/i18n/client';
 import { resetDemoNow } from '@/lib/demo-actions';
 import { createInvite, createResetLink, revokeInvite, type LinkResult } from '@/lib/invite-actions';
 import CopyButton from './CopyButton';
-import { Block } from './ListingText';
+import { Block } from './Block';
 import { card, ghostButton, iconButton, primaryButton } from './styles';
+import { BusyIcon } from './Spinner';
 
 export type UserRow = {
   id: string;
@@ -98,11 +99,7 @@ export default function UsersPanel({ users, pending, demo }: Props) {
             onClick={() => makeLink(createInvite, 'SIGNUP')}
             className={primaryButton}
           >
-            {busy && inviting ? (
-              <LoaderCircle size={18} aria-hidden="true" className="animate-spin" />
-            ) : (
-              <UserPlus size={18} aria-hidden="true" />
-            )}
+            <BusyIcon icon={UserPlus} busy={busy && inviting} />
             {text.invite}
           </button>
         </div>

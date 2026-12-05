@@ -10,7 +10,8 @@ import {
   Pencil,
 } from 'lucide-react';
 import DeleteItemButton from '@/components/DeleteItemButton';
-import ListingText, { Block } from '@/components/ListingText';
+import { Block } from '@/components/Block';
+import ListingText from '@/components/ListingText';
 import PhotoImg from '@/components/PhotoImg';
 import MarketPanel from '@/components/MarketPanel';
 import StatusBadge from '@/components/StatusBadge';

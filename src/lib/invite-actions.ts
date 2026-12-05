@@ -3,23 +3,19 @@
 import { randomUUID } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { headers } from 'next/headers';
-import { notFound, redirect } from 'next/navigation';
+import { redirect } from 'next/navigation';
 import { hashPassword } from 'better-auth/crypto';
 import { z } from 'zod';
+import { Prisma } from '@/generated/prisma/client';
+import { isKey } from './action-input';
 import { auth } from './auth';
 import { db } from './db';
 import { claimInvite, expiresAt, findInvite, newToken, tokenId } from './invites';
 import { DEFAULT_SETTINGS } from './items';
 import { requestOrigin } from './origin';
-import { requireUser } from './session';
+import { requireOwner } from './session';
 
 // Only the owner creates links; anyone holding one can use it once without signing in.
-
-async function requireOwner() {
-  const user = await requireUser();
-  if (user.role !== 'owner') notFound();
-  return user;
-}
 
 export type LinkResult = { ok: true; url: string } | { ok: false };
 
@@ -34,12 +30,13 @@ export async function createInvite(): Promise<LinkResult> {
       expiresAt: expiresAt('SIGNUP'),
     },
   });
-  revalidatePath('/users');
+  revalidatePath('/admin/users');
   return { ok: true, url: `${await requestOrigin()}/join/${token}` };
 }
 
 export async function createResetLink(userId: string): Promise<LinkResult> {
   const owner = await requireOwner();
+  if (!isKey(userId)) return { ok: false };
   const user = await db.user.findUnique({ where: { id: userId }, select: { role: true } });
   // The demo password is public and must not change.
   if (!user || user.role === 'demo') return { ok: false };
@@ -53,14 +50,15 @@ export async function createResetLink(userId: string): Promise<LinkResult> {
       expiresAt: expiresAt('RESET'),
     },
   });
-  revalidatePath('/users');
+  revalidatePath('/admin/users');
   return { ok: true, url: `${await requestOrigin()}/reset/${token}` };
 }
 
 export async function revokeInvite(id: string) {
   const owner = await requireOwner();
+  if (!isKey(id)) return;
   await db.invite.deleteMany({ where: { id, createdById: owner.id, usedAt: null } });
-  revalidatePath('/users');
+  revalidatePath('/admin/users');
 }
 
 export type JoinErrorCode = 'name' | 'email' | 'emailTaken' | 'password' | 'mismatch' | 'invalid';
@@ -103,26 +101,36 @@ export async function joinWithInvite(
   if (await db.user.findUnique({ where: { email }, select: { id: true } })) {
     return { errors: { email: 'emailTaken' }, values };
   }
-  if (!(await claimInvite(invite.id))) return { errors: { form: 'invalid' }, values };
 
   const id = randomUUID();
-  await db.user.create({
-    data: {
-      id,
-      name,
-      email,
-      role: 'user',
-      accounts: {
-        create: {
-          id: randomUUID(),
-          accountId: id,
-          providerId: 'credential',
-          password: await hashPassword(password),
+  const hash = await hashPassword(password);
+  let joined;
+  try {
+    // Claimed with the account in one transaction: a failed sign-up leaves the invite unused.
+    joined = await db.$transaction(async (tx) => {
+      if (!(await claimInvite(invite.id, new Date(), tx))) return false;
+      await tx.user.create({
+        data: {
+          id,
+          name,
+          email,
+          role: 'user',
+          accounts: {
+            create: { id: randomUUID(), accountId: id, providerId: 'credential', password: hash },
+          },
+          settings: { create: DEFAULT_SETTINGS },
         },
-      },
-      settings: { create: DEFAULT_SETTINGS },
-    },
-  });
+      });
+      return true;
+    });
+  } catch (error) {
+    // The same email signed up a moment ago.
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      return { errors: { email: 'emailTaken' }, values };
+    }
+    throw error;
+  }
+  if (!joined) return { errors: { form: 'invalid' }, values };
   // The nextCookies plugin (lib/auth.ts) sets the session cookie on this response.
   await auth.api.signInEmail({ body: { email, password }, headers: await headers() });
   redirect('/items');
@@ -141,27 +149,33 @@ export async function resetWithLink(
   if (Object.keys(errors).length > 0) return { errors };
 
   const invite = await findInvite(token, 'RESET');
-  if (!invite?.user || !(await claimInvite(invite.id))) return { errors: { form: 'invalid' } };
+  if (!invite?.user) return { errors: { form: 'invalid' } };
 
   const userId = invite.user.id;
   const hash = await hashPassword(password);
-  const account = await db.account.findFirst({
-    where: { userId, providerId: 'credential' },
-    select: { id: true },
+  // Claimed with the new password in one transaction: a failed save leaves the link usable.
+  const changed = await db.$transaction(async (tx) => {
+    if (!(await claimInvite(invite.id, new Date(), tx))) return false;
+    const account = await tx.account.findFirst({
+      where: { userId, providerId: 'credential' },
+      select: { id: true },
+    });
+    if (account) {
+      await tx.account.update({ where: { id: account.id }, data: { password: hash } });
+    } else {
+      await tx.account.create({
+        data: {
+          id: randomUUID(),
+          accountId: userId,
+          providerId: 'credential',
+          userId,
+          password: hash,
+        },
+      });
+    }
+    await tx.session.deleteMany({ where: { userId } });
+    return true;
   });
-  await db.$transaction([
-    account
-      ? db.account.update({ where: { id: account.id }, data: { password: hash } })
-      : db.account.create({
-          data: {
-            id: randomUUID(),
-            accountId: userId,
-            providerId: 'credential',
-            userId,
-            password: hash,
-          },
-        }),
-    db.session.deleteMany({ where: { userId } }),
-  ]);
+  if (!changed) return { errors: { form: 'invalid' } };
   redirect('/login?reset=1');
 }

@@ -19,6 +19,8 @@ vi.mock('./market', async (original) => ({
 }));
 
 const findFirst = vi.mocked(db.item.findFirst);
+/** The row lock: interactive transactions get the mocked client plus this. */
+const queryRaw = vi.fn();
 const itemUpdate = vi.mocked(db.item.update);
 const day = (value: string) => new Date(`${value}T00:00:00Z`);
 
@@ -37,6 +39,8 @@ function item(status: string, events: Stored[] = [], postings: string[] = []) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(db.$transaction).mockImplementation((async (run: unknown) =>
+    typeof run === 'function' ? run({ ...db, $queryRaw: queryRaw }) : run) as never);
   itemUpdate.mockImplementation(((args: unknown) => ({ query: 'item.update', args })) as never);
 });
 
@@ -77,7 +81,17 @@ describe('recordEvent', () => {
       ok: false,
       error: 'unknown',
     });
-    expect(db.$transaction).not.toHaveBeenCalled();
+    expect(db.itemEvent.create).not.toHaveBeenCalled();
+    expect(itemUpdate).not.toHaveBeenCalled();
+  });
+
+  it('locks the item before reading its steps, so two tabs can’t record the same one twice', async () => {
+    item('POSTED', [{ id: 1, type: 'POSTED', date: day('2026-11-20'), price: 8000 }]);
+    await recordEvent(1, { type: 'SOLD', date: '2026-12-03', price: '' });
+    expect(queryRaw).toHaveBeenCalledTimes(1);
+    expect(queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+      findFirst.mock.invocationCallOrder[0],
+    );
   });
 
   it('only looks at the signed-in user’s items', async () => {

@@ -481,7 +481,11 @@ const INVARIABLE_COLORS = new Set([
 
 /** Lowercase words without diacritics, separated by single spaces: "Žuta/Crna" -> " zuta crna ". */
 function words(text: string) {
-  const folded = text.toLowerCase().replace(/đ/g, 'dj').normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const folded = text
+    .toLowerCase()
+    .replace(/đ/g, 'dj')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
   return ` ${folded.replace(/[^a-z0-9]+/g, ' ').trim()} `;
 }
 

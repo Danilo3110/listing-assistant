@@ -15,3 +15,12 @@ export function slugify(text: string, fallback = 'stvar') {
     .replace(/-+$/, '');
   return slug || fallback;
 }
+
+/** JSON with object keys sorted, so equal data gives equal text whatever the key order. */
+export function stableJson(value: unknown) {
+  return JSON.stringify(value, (_key, part: unknown) =>
+    part && typeof part === 'object' && !Array.isArray(part)
+      ? Object.fromEntries(Object.entries(part).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : part,
+  );
+}

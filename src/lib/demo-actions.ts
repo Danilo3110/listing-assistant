@@ -1,7 +1,7 @@
 'use server';
 
 import { headers } from 'next/headers';
-import { notFound, redirect } from 'next/navigation';
+import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { auth } from './auth';
 import type { SignInState } from './auth-actions';
@@ -9,14 +9,13 @@ import { db } from './db';
 import { DEMO_EMAIL, DEMO_PASSWORD } from './demo';
 import { resetDemo } from './demo-reset';
 import { requestOrigin } from './origin';
-import { requireUser } from './session';
+import { requireOwner } from './session';
 
 /** Owner only: creates the demo account or resets it now. */
 export async function resetDemoNow() {
-  const user = await requireUser();
-  if (user.role !== 'owner') notFound();
+  await requireOwner();
   await resetDemo(await requestOrigin());
-  revalidatePath('/users');
+  revalidatePath('/admin/users');
 }
 
 /** "Try the demo": signs in without typing the public password. */

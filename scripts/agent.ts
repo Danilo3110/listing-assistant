@@ -54,12 +54,16 @@ function safe(value: string | number) {
   return text;
 }
 
+/** 409 from a push: the item changed in the app after the pull. */
+class ChangedError extends Error {}
+
 async function api(pathname: string, init: RequestInit = {}) {
   if (TOKEN.length < 32) throw new Error('AGENT_TOKEN is missing or shorter than 32 characters.');
   const response = await fetch(new URL(pathname, BASE_URL), {
     ...init,
     headers: { authorization: `Bearer ${TOKEN}`, ...init.headers },
   });
+  if (response.status === 409) throw new ChangedError(`${pathname} → 409`);
   if (!response.ok) {
     const body = await response.text();
     throw new Error(
@@ -292,63 +296,84 @@ async function push(folderArgument: string | undefined) {
   const listing = listingSchema.parse(
     JSON.parse(await readFile(path.join(folder, 'listing.json'), 'utf8')),
   );
-
-  if (!options['no-photos']) {
-    const names = await filesIn(path.join(folder, 'final'), /^\d+\.jpg$/);
-    if (names.length === 0)
-      throw new Error('No final photos: run render first, or pass --no-photos.');
-    const edits = editsSchema.parse(
-      JSON.parse(await readFile(path.join(folder, 'edits.json'), 'utf8')),
-    );
-    if (names.length !== edits.photos.length) {
-      throw new Error(
-        `final/ has ${names.length} photos and edits.json ${edits.photos.length}: render again.`,
-      );
-    }
-    // Every file is read before the old set is deleted, so a missing one can't leave it half gone.
-    const photos = await Promise.all(
-      names.map(async (name) => ({
-        name,
-        photo: await readFile(path.join(folder, 'final', name)),
-        thumb: await readFile(path.join(folder, 'final', name.replace('.jpg', '-thumb.jpg'))),
-      })),
-    );
-
-    await api(`/api/agent/items/${item.id}/final-photos`, { method: 'DELETE' });
-    for (const [index, { name, photo, thumb }] of photos.entries()) {
-      const form = new FormData();
-      form.append('photo', new Blob([photo], { type: 'image/jpeg' }), name);
-      form.append('thumb', new Blob([thumb], { type: 'image/jpeg' }), `thumb-${name}`);
-      try {
-        await api(`/api/agent/items/${item.id}/final-photos`, { method: 'POST', body: form });
-      } catch (error) {
-        console.error(`Stopped at photo ${index + 1} of ${photos.length}: push again once fixed.`);
-        throw error;
-      }
-    }
-    console.log(`Uploaded ${photos.length} photos.`);
+  if (typeof item.sourceVersion !== 'string') {
+    throw new Error('item.json is from an older pull: pull the item again.');
   }
+  const source = `?source=${encodeURIComponent(item.sourceVersion)}`;
+  let photosDone = false;
 
-  // Listing last: it marks the item READY, so it never shows half-finished.
-  const pulled = typeof item.updatedAt === 'string' ? `?updatedAt=${item.updatedAt}` : '';
-  const response = await api(`/api/agent/items/${item.id}/listing${pulled}`, {
+  try {
+    await pushPhotos(folder, item, source);
+    photosDone = !options['no-photos'];
+    await pushListing(folder, item, listing, source);
+  } catch (error) {
+    if (!(error instanceof ChangedError)) throw error;
+    console.error(
+      photosDone
+        ? `#${item.id} changed in the app during the push: the new photos are in, the listing was not saved. Pull and process it again.`
+        : `#${item.id} changed in the app after the pull, so nothing was saved. Pull and process it again.`,
+    );
+    process.exitCode = 1;
+  }
+}
+
+async function pushPhotos(folder: string, item: AgentItem, source: string) {
+  if (options['no-photos']) return;
+  const names = await filesIn(path.join(folder, 'final'), /^\d+\.jpg$/);
+  if (names.length === 0)
+    throw new Error('No final photos: run render first, or pass --no-photos.');
+  const edits = editsSchema.parse(
+    JSON.parse(await readFile(path.join(folder, 'edits.json'), 'utf8')),
+  );
+  if (names.length !== edits.photos.length) {
+    throw new Error(
+      `final/ has ${names.length} photos and edits.json ${edits.photos.length}: render again.`,
+    );
+  }
+  // Every file is read before the old set is deleted, so a missing one can't leave it half gone.
+  const photos = await Promise.all(
+    names.map(async (name) => ({
+      name,
+      photo: await readFile(path.join(folder, 'final', name)),
+      thumb: await readFile(path.join(folder, 'final', name.replace('.jpg', '-thumb.jpg'))),
+    })),
+  );
+
+  await api(`/api/agent/items/${item.id}/final-photos${source}`, { method: 'DELETE' });
+  for (const [index, { name, photo, thumb }] of photos.entries()) {
+    const form = new FormData();
+    form.append('photo', new Blob([photo], { type: 'image/jpeg' }), name);
+    form.append('thumb', new Blob([thumb], { type: 'image/jpeg' }), `thumb-${name}`);
+    try {
+      await api(`/api/agent/items/${item.id}/final-photos`, { method: 'POST', body: form });
+    } catch (error) {
+      console.error(`Stopped at photo ${index + 1} of ${photos.length}: push again once fixed.`);
+      throw error;
+    }
+  }
+  console.log(`Uploaded ${photos.length} photos.`);
+}
+
+/** Listing last: it marks the item READY, so it never shows half-finished. */
+async function pushListing(
+  folder: string,
+  item: AgentItem,
+  listing: z.infer<typeof listingSchema>,
+  source: string,
+) {
+  const response = await api(`/api/agent/items/${item.id}/listing${source}`, {
     method: 'PUT',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(listing),
   });
-  const result = (await response.json()) as { outdated: boolean; updatedAt: string };
-  // A second push from this folder (e.g. --no-photos) mustn't count the first one as a change.
+  const result = (await response.json()) as { sourceVersion: string };
+  // The new listing changes the fingerprint: a second push from this folder (e.g. --no-photos)
+  // must send the new one.
   await writeFile(
     path.join(folder, 'item.json'),
-    JSON.stringify({ ...item, updatedAt: result.updatedAt }, null, 2) + '\n',
+    JSON.stringify({ ...item, sourceVersion: result.sourceVersion }, null, 2) + '\n',
   );
-  if (result.outdated) {
-    console.warn(
-      `#${item.id} changed in the app after the pull: the listing is saved, but the item stays waiting. Pull and process it again.`,
-    );
-  } else {
-    console.log(`#${item.id} is ready: ${listing.title}`);
-  }
+  console.log(`#${item.id} is ready: ${listing.title}`);
 }
 
 type BackupPhoto = {

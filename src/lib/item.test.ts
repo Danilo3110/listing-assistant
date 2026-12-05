@@ -236,4 +236,9 @@ describe('statusAfterEdit', () => {
       listingOutdated: false,
     });
   });
+
+  it('returns only the two fields, since the result goes straight into the update', () => {
+    const item = { id: 11, status: 'WAITING' as const, listingOutdated: true, listing: null };
+    expect(statusAfterEdit(item)).toStrictEqual({ status: 'WAITING', listingOutdated: true });
+  });
 });

@@ -1,4 +1,4 @@
-import { AGENT_ITEMS, isAgentRequest, unauthorized } from '@/lib/agent';
+import { AGENT_ITEMS, isAgentRequest, sourceVersion, unauthorized } from '@/lib/agent';
 import {
   CATEGORIES,
   KP_CONDITIONS,
@@ -84,6 +84,8 @@ export async function GET(request: Request) {
       listingOutdated: item.listingOutdated,
       createdAt: item.createdAt,
       updatedAt: item.updatedAt,
+      // Sent back on push: if the item changed since, nothing is saved.
+      sourceVersion: sourceVersion(item),
       photos: item.photos.map((photo) => ({
         id: photo.id,
         position: photo.position,

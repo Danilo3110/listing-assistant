@@ -18,6 +18,10 @@ export const primaryButton = `${button} bg-primary text-on-primary hover:bg-prim
 
 export const ghostButton = `${button} border-[1.5px] border-line-strong bg-surface text-ink hover:border-primary`;
 
+/** A form's error message box. */
+export const errorAlert =
+  'rounded-xl bg-danger-soft px-4 py-3 text-[0.92rem] font-semibold text-danger';
+
 export const dangerButton = `${button} border-[1.5px] border-danger/40 bg-surface text-danger hover:border-danger hover:bg-danger-soft`;
 
 export const chip =

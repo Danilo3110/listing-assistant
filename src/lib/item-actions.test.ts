@@ -5,6 +5,7 @@ import { DEMO_SAMPLE_COUNT } from './demo-reset';
 import { emptyFormValues } from './item';
 import { db } from './db';
 import { removePhotos } from './photos';
+import { savedFrom } from './uploads';
 
 // The real database isn't needed: the tests check what each action decides to save.
 // $transaction gets the list of queries, so each mocked query returns a description of itself.
@@ -28,7 +29,9 @@ vi.mock('./photos', () => ({
   PhotoError: class PhotoError extends Error {},
 }));
 vi.mock('./storage', () => ({ getStorage: vi.fn() }));
-vi.mock('./uploads', () => ({
+vi.mock('./uploads', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./uploads')>()),
+  savedFrom: vi.fn(async () => []),
   inspectUploads: vi.fn(async (uploads: { full: string; thumb: string }[]) =>
     uploads.map((upload) => ({
       pathname: upload.full,
@@ -73,6 +76,8 @@ const upload = (id: string) => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(db.$transaction).mockImplementation((async (run: unknown) =>
+    typeof run === 'function' ? run({ ...db, $queryRaw: vi.fn() }) : run) as never);
   itemUpdate.mockImplementation(((args: unknown) => ({ query: 'item.update', args })) as never);
   upsert.mockImplementation(((args: unknown) => ({ query: 'listing.upsert', args })) as never);
   photoUpdate.mockImplementation(((args: unknown) => ({ query: 'photo.update', args })) as never);
@@ -194,6 +199,30 @@ describe('updateItem', () => {
     expect(itemUpdate.mock.calls[0][0].data).toMatchObject({ status: 'WAITING' });
   });
 
+  it('refuses an upload already saved on another item', async () => {
+    owned({ status: 'READY', listing: true });
+    vi.mocked(savedFrom).mockResolvedValueOnce([{ itemId: 2, item: { userId: 'owner' } }] as never);
+    expect(await updateItem(1, emptyFormValues(), ['p1'], [upload('a')])).toEqual({
+      ok: false,
+      photoError: 'badKey',
+    });
+    expect(itemUpdate).not.toHaveBeenCalled();
+  });
+
+  it('refuses photo lists that aren’t what the form sends', async () => {
+    owned({ status: 'READY', listing: true });
+    for (const [kept, uploads] of [
+      ['p1', []],
+      [['p1'], [{ full: 'items/1/x.jpg', thumb: 'items/1/y.jpg' }]],
+    ]) {
+      expect(await updateItem(1, emptyFormValues(), kept as never, uploads as never)).toEqual({
+        ok: false,
+        photoError: 'badKey',
+      });
+    }
+    expect(removePhotos).not.toHaveBeenCalled();
+  });
+
   it('refuses more photos than a KP ad takes', async () => {
     owned({ status: 'READY', listing: true });
     const many = Array.from({ length: 15 }, (_, index) => upload(String(index % 10)));
@@ -221,6 +250,26 @@ describe('createItem', () => {
         expect.objectContaining({ pathname: upload('b').full, kind: 'ORIGINAL', position: 2 }),
       ],
     });
+  });
+
+  it('answers a retried save with the item the first attempt made', async () => {
+    vi.mocked(savedFrom).mockResolvedValueOnce([{ itemId: 7, item: { userId: 'owner' } }] as never);
+    expect(await createItem({ ...emptyFormValues(), name: 'Ranac' }, [upload('a')])).toEqual({
+      ok: true,
+      id: 7,
+    });
+    expect(db.item.create).not.toHaveBeenCalled();
+  });
+
+  it('refuses uploads saved by someone else', async () => {
+    vi.mocked(savedFrom).mockResolvedValueOnce([
+      { itemId: 9, item: { userId: 'stranger' } },
+    ] as never);
+    expect(await createItem({ ...emptyFormValues(), name: 'Ranac' }, [upload('a')])).toEqual({
+      ok: false,
+      photoError: 'badKey',
+    });
+    expect(db.item.create).not.toHaveBeenCalled();
   });
 
   it('refuses photos from the demo account', async () => {

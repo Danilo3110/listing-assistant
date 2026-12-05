@@ -33,6 +33,20 @@ export function isStagedPair(value: unknown): value is StagedPhoto {
   return fullMatch?.[2] === 'full' && thumbMatch?.[2] === 'thumb' && fullMatch[1] === thumbMatch[1];
 }
 
+/** Uploads as a Server Action received them, or null when they aren't staged pairs. */
+export function readUploads(value: unknown): StagedPhoto[] | null {
+  return Array.isArray(value) && value.length <= 100 && value.every(isStagedPair) ? value : null;
+}
+
+/** Photos already registered from these uploads, e.g. when a save is retried. */
+export async function savedFrom(uploads: StagedPhoto[]) {
+  if (uploads.length === 0) return [];
+  return db.photo.findMany({
+    where: { pathname: { in: uploads.map((upload) => upload.full) } },
+    select: { itemId: true, item: { select: { userId: true } } },
+  });
+}
+
 async function inspect(pathname: string, maxBytes: number) {
   const storage = getStorage();
   const [header, size] = await Promise.all([
@@ -78,16 +92,44 @@ async function unregistered(pathnames: string[]) {
   return pathnames.filter((pathname) => !used.has(pathname));
 }
 
+/** Remembers an upload before it's saved, so the cleanup finds it without listing the store. */
+export async function recordStaged(pathnames: string[]) {
+  await db.stagedUpload.createMany({
+    data: pathnames.map((pathname) => ({ pathname })),
+    skipDuplicates: true,
+  });
+}
+
 /** Deletes uploads the owner removed from the form before saving. */
 export async function discardUploads(pathnames: string[]) {
   const keys = pathnames.filter((key) => isStagedKey(key, 'full') || isStagedKey(key, 'thumb'));
   await getStorage().remove(await unregistered(keys));
+  await db.stagedUpload.deleteMany({ where: { pathname: { in: keys } } });
 }
 
+/** Deletes day-old uploads that never became photos, as recorded by recordStaged. */
 export async function removeStaleUploads(now = Date.now()) {
+  const stale = await db.stagedUpload.findMany({
+    where: { createdAt: { lt: new Date(now - STALE_MS) } },
+    select: { pathname: true },
+    take: 1000,
+  });
+  if (stale.length === 0) return;
+  const pathnames = stale.map((upload) => upload.pathname);
+  await getStorage().remove(await unregistered(pathnames));
+  await db.stagedUpload.deleteMany({ where: { pathname: { in: pathnames } } });
+}
+
+/**
+ * The owner's manual sweep for unsaved uploads from before they were recorded. Lists the whole
+ * upload folder, one paid Blob operation per 1000 files. Returns how many files it deleted.
+ */
+export async function sweepOldUploads(now = Date.now()) {
   const storage = getStorage();
   const old = (await storage.list(UPLOAD_PREFIX))
     .filter((file) => now - file.uploadedAt.getTime() > STALE_MS)
     .map((file) => file.pathname);
-  await storage.remove(await unregistered(old));
+  const unsaved = await unregistered(old);
+  await storage.remove(unsaved);
+  return unsaved.length;
 }

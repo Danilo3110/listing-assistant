@@ -1,11 +1,12 @@
 'use client';
 
 import { useActionState } from 'react';
-import { LoaderCircle, Sparkles } from 'lucide-react';
+import { Sparkles } from 'lucide-react';
 import { useI18n } from '@/i18n/client';
 import type { SignInState } from '@/lib/auth-actions';
 import { signInDemo } from '@/lib/demo-actions';
 import { ghostButton } from './styles';
+import { BusyIcon } from './Spinner';
 
 const INITIAL: SignInState = { error: null, email: '' };
 
@@ -16,11 +17,7 @@ export default function DemoButton({ label, full = false }: { label: string; ful
   return (
     <form action={action} className={full ? 'grid gap-2' : 'contents'}>
       <button type="submit" disabled={pending} className={`${ghostButton} ${full ? 'w-full' : ''}`}>
-        {pending ? (
-          <LoaderCircle size={18} aria-hidden="true" className="animate-spin" />
-        ) : (
-          <Sparkles size={18} aria-hidden="true" />
-        )}
+        <BusyIcon icon={Sparkles} busy={pending} />
         {label}
       </button>
       {state.error && (

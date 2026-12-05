@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
+import type { Prisma } from '@/generated/prisma/client';
 import type { InviteKind } from '@/generated/prisma/enums';
 import { db } from './db';
 
@@ -46,8 +47,12 @@ export async function findInvite(token: string, kind: InviteKind, now = new Date
 }
 
 /** Atomically marks the invite used: of two concurrent requests, only one gets true. */
-export async function claimInvite(id: string, now = new Date()) {
-  const { count } = await db.invite.updateMany({
+export async function claimInvite(
+  id: string,
+  now = new Date(),
+  client: Prisma.TransactionClient = db,
+) {
+  const { count } = await client.invite.updateMany({
     where: { id, usedAt: null, expiresAt: { gt: now } },
     data: { usedAt: now },
   });

@@ -3,6 +3,7 @@ import { mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { del, get, head, issueSignedToken, list, presignUrl, put } from '@vercel/blob';
+import { countBlobOperations } from './storage-usage';
 
 // Two drivers: private Vercel Blob in production (browsers read it only via short-lived signed
 // URLs) and a local .data/photos folder in development.
@@ -34,6 +35,7 @@ const blobStorage: PhotoStorage = {
       allowOverwrite: true,
       cacheControlMaxAge: YEAR_SECONDS,
     });
+    await countBlobOperations(1);
   },
   async read(pathname) {
     const result = await get(pathname, { access: 'private' });
@@ -55,6 +57,7 @@ const blobStorage: PhotoStorage = {
     let cursor: string | undefined;
     do {
       const page = await list({ prefix, cursor, limit: 1000 });
+      await countBlobOperations(1);
       for (const blob of page.blobs)
         files.push({ pathname: blob.pathname, uploadedAt: blob.uploadedAt });
       cursor = page.hasMore ? page.cursor : undefined;
@@ -62,9 +65,9 @@ const blobStorage: PhotoStorage = {
     return files;
   },
   async removeFolder(prefix) {
-    const files = await this.list(prefix);
+    const files = await blobStorage.list(prefix);
     for (let start = 0; start < files.length; start += 1000) {
-      await this.remove(files.slice(start, start + 1000).map((file) => file.pathname));
+      await blobStorage.remove(files.slice(start, start + 1000).map((file) => file.pathname));
     }
   },
   async signedUrl(pathname) {

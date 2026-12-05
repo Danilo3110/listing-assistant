@@ -3,7 +3,7 @@ import { EXTENSIONS } from '@/lib/image-info';
 import { ensureRoom, MAX_PHOTO_BYTES, MAX_THUMB_BYTES, PhotoError, readImage } from '@/lib/photos';
 import { getUser } from '@/lib/session';
 import { getStorage, usesBlob } from '@/lib/storage';
-import { discardUploads, UPLOAD_PREFIX } from '@/lib/uploads';
+import { discardUploads, recordStaged, UPLOAD_PREFIX } from '@/lib/uploads';
 
 // Development only: in production the browser uploads straight to Vercel Blob.
 export async function POST(request: Request) {
@@ -25,6 +25,7 @@ export async function POST(request: Request) {
     const full = `${UPLOAD_PREFIX}${id}-full.${EXTENSIONS[photo.info.type]}`;
     const thumbKey = `${UPLOAD_PREFIX}${id}-thumb.${EXTENSIONS[thumb.info.type]}`;
     const storage = getStorage();
+    await recordStaged([full, thumbKey]);
     await Promise.all([
       storage.save(full, photo.bytes, photo.info.type),
       storage.save(thumbKey, thumb.bytes, thumb.info.type),

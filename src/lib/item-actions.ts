@@ -3,16 +3,25 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { after } from 'next/server';
+import { isId } from './action-input';
 import { MAX_PHOTOS } from './catalog';
 import { DEMO_NEW_ITEMS } from './demo';
 import { DEMO_SAMPLE_COUNT } from './demo-reset';
 import { db } from './db';
+import { stableJson } from './format';
 import { statusAfterEdit, validateItem, type ItemErrors } from './item';
 import { validateListing, type ListingErrors, type ListingFormValues } from './listing';
 import { PhotoError, removePhotos, type PhotoErrorCode } from './photos';
 import { requireUser } from './session';
 import { getStorage } from './storage';
-import { inspectUploads, removeStaleUploads, type StagedPhoto } from './uploads';
+import {
+  inspectUploads,
+  readUploads,
+  removeStaleUploads,
+  savedFrom,
+  type StagedPhoto,
+} from './uploads';
+import { zipPathnames } from './zips';
 
 // Server Actions are public POST endpoints: each one checks the session and item ownership.
 
@@ -22,8 +31,7 @@ export type SaveItemResult =
   | { ok: false; photoError: PhotoErrorCode }
   | { ok: false; error: 'demoFull' };
 
-async function checkUploads(uploads: unknown, room: number) {
-  if (!Array.isArray(uploads)) return { photos: null, error: 'badKey' as const };
+async function checkUploads(uploads: StagedPhoto[], room: number) {
   if (uploads.length > room) return { photos: null, error: 'tooMany' as const };
   try {
     return { photos: await inspectUploads(uploads), error: null };
@@ -38,7 +46,12 @@ function cleanUpLater() {
   after(() => removeStaleUploads().catch((error) => console.error('Upload cleanup failed', error)));
 }
 
+function isIdList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.length <= 100 && value.every((id) => typeof id === 'string');
+}
+
 async function ownedItem(id: number) {
+  if (!isId(id)) throw new Error('Item not found');
   const user = await requireUser();
   const item = await db.item.findFirst({
     where: { id, userId: user.id },
@@ -61,12 +74,28 @@ export async function createItem(
   const user = await requireUser();
   const { data, errors } = validateItem(values);
   if (!data) return { ok: false, errors };
+  const staged = readUploads(uploads);
+  if (!staged) return { ok: false, photoError: 'badKey' };
   if (user.role === 'demo') {
-    if (uploads.length > 0) return { ok: false, photoError: 'demo' };
-    const count = await db.item.count({ where: { userId: user.id } });
-    if (count >= DEMO_SAMPLE_COUNT + DEMO_NEW_ITEMS) return { ok: false, error: 'demoFull' };
+    if (staged.length > 0) return { ok: false, photoError: 'demo' };
+    const created = await db.$transaction(async (tx) => {
+      // One demo save at a time, so parallel requests can't slip past the cap together.
+      await tx.$queryRaw`SELECT id FROM "user" WHERE id = ${user.id} FOR UPDATE`;
+      const count = await tx.item.count({ where: { userId: user.id } });
+      if (count >= DEMO_SAMPLE_COUNT + DEMO_NEW_ITEMS) return null;
+      return tx.item.create({ data: { ...data, userId: user.id }, select: { id: true } });
+    });
+    if (!created) return { ok: false, error: 'demoFull' };
+    revalidatePath('/items');
+    return { ok: true, id: created.id };
   }
-  const { photos, error } = await checkUploads(uploads, MAX_PHOTOS);
+  // A save retried after a lost response sends the same uploads: answer with the item they made.
+  const saved = await savedFrom(staged);
+  if (saved.length > 0) {
+    const own = saved.find((photo) => photo.item.userId === user.id);
+    return own ? { ok: true, id: own.itemId } : { ok: false, photoError: 'badKey' };
+  }
+  const { photos, error } = await checkUploads(staged, MAX_PHOTOS);
   if (!photos) return { ok: false, photoError: error };
 
   const item = await db.item.create({
@@ -97,7 +126,9 @@ export async function updateItem(
   const item = await ownedItem(id);
   const { data, errors } = validateItem(values);
   if (!data) return { ok: false, errors };
-  if ((await requireUser()).role === 'demo' && uploads.length > 0) {
+  const staged = readUploads(uploads);
+  if (!staged || !isIdList(keptPhotoIds)) return { ok: false, photoError: 'badKey' };
+  if ((await requireUser()).role === 'demo' && staged.length > 0) {
     return { ok: false, photoError: 'demo' };
   }
 
@@ -129,8 +160,10 @@ export async function updateItem(
   });
   // A retried save can resend uploads the first attempt already saved: those count as kept.
   const saved = new Map(originals.map((photo) => [photo.pathname, photo.id]));
-  const keptIds = [...keptPhotoIds, ...uploads.flatMap((upload) => saved.get(upload.full) ?? [])];
-  const fresh = uploads.filter((upload) => !saved.has(upload.full));
+  const keptIds = [...keptPhotoIds, ...staged.flatMap((upload) => saved.get(upload.full) ?? [])];
+  const fresh = staged.filter((upload) => !saved.has(upload.full));
+  // Uploads saved on another item would end up shared: deleting one would break the other.
+  if ((await savedFrom(fresh)).length > 0) return { ok: false, photoError: 'badKey' };
   const removed = originals.filter((photo) => !keptIds.includes(photo.id));
   const kept = keptIds.filter((photoId) => originals.some((photo) => photo.id === photoId));
   const { photos: added, error } = await checkUploads(fresh, MAX_PHOTOS - kept.length);
@@ -163,15 +196,7 @@ export async function updateItem(
 /** Fields that don't affect the listing text: price guidance and KP form checkboxes. */
 const NOT_IN_TEXT = new Set(['priceEstimate', 'minPrice', 'priceFixed', 'exchange']);
 
-/** JSON with sorted keys: jsonb hands objects back in its own key order. */
-function stableJson(value: unknown) {
-  return JSON.stringify(value, (_key, part: unknown) =>
-    part && typeof part === 'object' && !Array.isArray(part)
-      ? Object.fromEntries(Object.entries(part).sort(([a], [b]) => (a < b ? -1 : 1)))
-      : part,
-  );
-}
-
+// stableJson: jsonb hands objects back in its own key order.
 function sameData(saved: Record<string, unknown>, next: Record<string, unknown>) {
   return Object.keys(next)
     .filter((key) => !NOT_IN_TEXT.has(key))
@@ -179,14 +204,24 @@ function sameData(saved: Record<string, unknown>, next: Record<string, unknown>)
 }
 
 export async function deleteItem(id: number) {
-  await ownedItem(id);
-  // Originals stay under uploads/, so they go by key; listing photos and zips by folder.
-  const photos = await db.photo.findMany({
-    where: { itemId: id },
-    select: { id: true, pathname: true, thumbPathname: true },
+  if (!isId(id)) throw new Error('Item not found');
+  const user = await requireUser();
+  const item = await db.item.findFirst({
+    where: { id, userId: user.id },
+    select: {
+      id: true,
+      name: true,
+      photos: {
+        orderBy: { position: 'asc' },
+        select: { id: true, pathname: true, thumbPathname: true, kind: true },
+      },
+    },
   });
-  await removePhotos(photos);
-  await getStorage().removeFolder(`items/${id}/`);
+  if (!item) throw new Error('Item not found');
+  // Every file goes by key: deletes are free, listing a folder is not.
+  const finals = item.photos.filter((photo) => photo.kind === 'FINAL');
+  await removePhotos(item.photos);
+  await getStorage().remove(zipPathnames(user.id, [{ ...item, photos: finals }]));
   await db.item.delete({ where: { id } });
   revalidatePath('/items', 'layout');
   redirect('/items');

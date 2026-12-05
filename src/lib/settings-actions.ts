@@ -4,19 +4,20 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { db } from './db';
 import { requireUser } from './session';
+import { SETTINGS_MAX } from './settings';
 
 export type SettingsState = { status: 'idle' | 'saved' | 'invalid' };
 
 const text = (max: number) => z.string().trim().max(max);
 
 const settingsSchema = z.object({
-  city: text(80),
+  city: text(SETTINGS_MAX.city),
   pickup: z.boolean(),
   shipping: z.boolean(),
-  fitHeight: text(40),
-  fitWeight: text(40),
-  build: text(80),
-  footer: text(500),
+  fitHeight: text(SETTINGS_MAX.fitHeight),
+  fitWeight: text(SETTINGS_MAX.fitWeight),
+  build: text(SETTINGS_MAX.build),
+  footer: text(SETTINGS_MAX.footer),
 });
 
 export async function saveSettings(

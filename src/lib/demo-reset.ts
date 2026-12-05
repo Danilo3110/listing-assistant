@@ -9,6 +9,7 @@ import { db } from './db';
 import { DEMO_EMAIL, DEMO_NAME, DEMO_PASSWORD, DEMO_PREFIX } from './demo';
 import { dayValue, soldFields, statusFromEvents, today } from './market';
 import { getStorage } from './storage';
+import { zipPathnames } from './zips';
 
 // Restores the demo account: sample items in every status, with history dated relative to today
 // so the analytics always have data. Runs on the first visit each day and on the owner's request.
@@ -341,14 +342,34 @@ function photoRows(sample: Sample) {
 export async function resetDemo(origin: string, now = new Date()) {
   const userId = await demoUser();
   await copySamplePhotos(origin);
+
+  // All or nothing, and one at a time: visitors never see a half-built demo, and the owner's
+  // "reset now" can't run alongside the nightly reset and double the samples.
+  const old = await db.$transaction((tx) => replaceSamples(tx, userId, now), {
+    maxWait: 10_000,
+    timeout: 30_000,
+  });
+  // The demo can't upload, so its only files of its own are zips. Sample photos stay under demo/.
+  await getStorage().remove(zipPathnames(userId, old));
+}
+
+async function replaceSamples(tx: Prisma.TransactionClient, userId: string, now: Date) {
   const day = today(now);
   const daysAgo = (days: number) => new Date(day.getTime() - days * DAY_MS);
-
-  // Item folders hold old zips. Sample photos live under demo/ and stay.
-  const old = await db.item.findMany({ where: { userId }, select: { id: true } });
-  const storage = getStorage();
-  await Promise.all(old.map((item) => storage.removeFolder(`items/${item.id}/`)));
-  await db.item.deleteMany({ where: { userId } });
+  await tx.$queryRaw`SELECT id FROM "user" WHERE id = ${userId} FOR UPDATE`;
+  const old = await tx.item.findMany({
+    where: { userId },
+    select: {
+      id: true,
+      name: true,
+      photos: {
+        where: { kind: 'FINAL' },
+        orderBy: { position: 'asc' },
+        select: { pathname: true },
+      },
+    },
+  });
+  await tx.item.deleteMany({ where: { userId } });
   for (const sample of SAMPLES) {
     const events = (sample.events ?? []).map(([type, days, price]) => ({
       type,
@@ -356,7 +377,7 @@ export async function resetDemo(origin: string, now = new Date()) {
       price: price ?? null,
     }));
     const before = sample.listing ? 'READY' : 'WAITING';
-    await db.item.create({
+    await tx.item.create({
       data: {
         userId,
         name: sample.name,
@@ -401,12 +422,13 @@ export async function resetDemo(origin: string, now = new Date()) {
     build: '',
     footer: FOOTER,
   };
-  await db.settings.upsert({
+  await tx.settings.upsert({
     where: { userId },
     create: { userId, ...settings },
     update: settings,
   });
-  await db.user.update({ where: { id: userId }, data: { name: DEMO_NAME, demoResetAt: now } });
+  await tx.user.update({ where: { id: userId }, data: { name: DEMO_NAME, demoResetAt: now } });
+  return old;
 }
 
 /**

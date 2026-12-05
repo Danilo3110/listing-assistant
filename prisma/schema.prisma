@@ -350,3 +350,19 @@ model SignInFailure {
   @@index([email, createdAt])
   @@index([ip, createdAt])
 }
+
+/// A photo uploaded from the form before its item was saved (src/lib/uploads.ts). After a day, a
+/// file that never became a photo is deleted with its row, without listing the whole store.
+model StagedUpload {
+  pathname  String   @id
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+/// Vercel Blob operations that count toward the free plan's monthly limit (uploads and folder
+/// lists), per UTC month like "2026-12" (src/lib/storage-usage.ts).
+model BlobUsage {
+  month      String @id
+  operations Int    @default(0)
+}

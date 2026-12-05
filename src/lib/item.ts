@@ -218,7 +218,9 @@ export function statusAfterEdit(item: { status: ItemStatus; listingOutdated: boo
   status: ItemStatus;
   listingOutdated: boolean;
 } {
-  if (item.status === 'WAITING') return item; // nothing written yet
+  // Nothing written yet. Only these two fields: the result goes straight into the update.
+  if (item.status === 'WAITING')
+    return { status: 'WAITING', listingOutdated: item.listingOutdated };
   return { status: item.status === 'READY' ? 'WAITING' : item.status, listingOutdated: true };
 }
 

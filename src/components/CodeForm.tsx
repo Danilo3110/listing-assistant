@@ -2,10 +2,11 @@
 
 import { useActionState, useState } from 'react';
 import Link from 'next/link';
-import { LoaderCircle, ShieldCheck } from 'lucide-react';
+import { ShieldCheck } from 'lucide-react';
 import { useI18n } from '@/i18n/client';
 import { verifyCode, type CodeState } from '@/lib/auth-actions';
-import { card, input, label, primaryButton } from './styles';
+import { card, errorAlert, input, label, primaryButton } from './styles';
+import { BusyIcon } from './Spinner';
 
 const INITIAL_STATE: CodeState = { error: null };
 
@@ -54,19 +55,12 @@ export default function CodeForm() {
         {text.trust}
       </label>
       {state.error && (
-        <p
-          role="alert"
-          className="rounded-xl bg-danger-soft px-4 py-3 text-[0.92rem] font-semibold text-danger"
-        >
+        <p role="alert" className={errorAlert}>
           {text.errors[state.error]}
         </p>
       )}
       <button type="submit" disabled={pending} className={`${primaryButton} w-full`}>
-        {pending ? (
-          <LoaderCircle size={18} aria-hidden="true" className="animate-spin" />
-        ) : (
-          <ShieldCheck size={18} aria-hidden="true" />
-        )}
+        <BusyIcon icon={ShieldCheck} busy={pending} />
         {text.submit}
       </button>
       <div className="flex flex-wrap justify-between gap-x-4 gap-y-2 text-[0.9rem]">

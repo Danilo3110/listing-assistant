@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CircleAlert, CircleCheck, LoaderCircle, Plus, Trash2 } from 'lucide-react';
+import { CircleAlert, CircleCheck, Plus, Trash2 } from 'lucide-react';
 import type { Category, Condition, Fit } from '@/generated/prisma/enums';
 import { useI18n } from '@/i18n/client';
 import type { Messages } from '@/i18n/messages/sr';
@@ -42,6 +42,7 @@ import {
 } from '@/lib/prepare-photo';
 import PhotoField, { type FormPhoto } from './PhotoField';
 import { card, chip, fieldError, ghostButton, hint, input, label, primaryButton } from './styles';
+import { Spinner } from './Spinner';
 
 type Props = {
   /** Set when editing. Without it the form adds new items, one after another. */
@@ -880,7 +881,7 @@ export default function ItemForm({
             disabled={busy !== null}
             className={`${primaryButton} flex-1 sm:flex-none`}
           >
-            {busy && <LoaderCircle size={18} aria-hidden="true" className="animate-spin" />}
+            {busy && <Spinner />}
             {busyText ?? (isEdit ? text.submitEdit : text.submitNew)}
           </button>
           {isEdit && (

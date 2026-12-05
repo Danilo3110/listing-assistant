@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { EventType, ItemStatus, Platform } from '@/generated/prisma/enums';
 import { parseLink, parsePrice } from './item';
 
@@ -141,6 +142,35 @@ export type EventInput = {
   price?: string;
   postings?: { platform: string; url: string }[];
 };
+
+const eventInputSchema = z.object({
+  type: z.string().max(20),
+  date: z.string().max(20),
+  price: z.string().max(40).optional(),
+  postings: z
+    .array(z.object({ platform: z.string().max(40), url: z.string().max(2000) }))
+    .max(20)
+    .optional(),
+});
+
+/** The item page's values as a Server Action received them, or null if they aren't. */
+export function readEventInput(value: unknown): EventInput | null {
+  const result = eventInputSchema.safeParse(value);
+  return result.success ? result.data : null;
+}
+
+const postingInputSchema = z.object({
+  id: z.int().positive().optional(),
+  platform: z.string().max(40),
+  url: z.string().max(2000),
+});
+
+export type PostingInput = z.infer<typeof postingInputSchema>;
+
+export function readPostingInput(value: unknown): PostingInput | null {
+  const result = postingInputSchema.safeParse(value);
+  return result.success ? result.data : null;
+}
 
 export type EventContext = {
   status: ItemStatus;

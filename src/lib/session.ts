@@ -1,6 +1,6 @@
 import { cache } from 'react';
 import { cookies, headers } from 'next/headers';
-import { redirect } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { auth } from './auth';
 import { resetDemoIfDue } from './demo-reset';
 import { requestOrigin } from './origin';
@@ -17,9 +17,12 @@ async function currentHeaders() {
   return current;
 }
 
+/** One session read per render, shared by the layout's menu and the page. */
+const currentSession = cache(async () => auth.api.getSession({ headers: await currentHeaders() }));
+
 /** The signed-in user, or a redirect to /login. Runs the demo's nightly reset before any read. */
 export const requireUser = cache(async () => {
-  const session = await auth.api.getSession({ headers: await currentHeaders() });
+  const session = await currentSession();
   if (!session) redirect('/login');
   if (session.user.role === 'demo') {
     await resetDemoIfDue(session.user.id, await requestOrigin());
@@ -27,8 +30,14 @@ export const requireUser = cache(async () => {
   return session.user;
 });
 
-/** For route handlers: null instead of a redirect, so they can answer 401. */
+/** Null instead of a redirect: for route handlers (401) and optional checks like the menu. */
 export async function getUser() {
-  const session = await auth.api.getSession({ headers: await currentHeaders() });
-  return session?.user ?? null;
+  return (await currentSession())?.user ?? null;
+}
+
+/** The app's admin, i.e. the owner. Anyone else gets a 404, as if the page didn't exist. */
+export async function requireOwner() {
+  const user = await requireUser();
+  if (user.role !== 'owner') notFound();
+  return user;
 }

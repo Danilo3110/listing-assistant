@@ -1,8 +1,7 @@
 import { z } from 'zod';
 import { AGENT_ITEMS, isAgentRequest, unauthorized } from '@/lib/agent';
 import { db } from '@/lib/db';
-
-const extension = (pathname: string) => pathname.split('.').pop() ?? 'jpg';
+import { extensionOf } from '@/lib/photos';
 
 // Data for `npm run agent -- backup`; the photo files come from /api/agent/photos/[id].
 export async function GET(request: Request) {
@@ -34,8 +33,8 @@ export async function GET(request: Request) {
       // Storage keys stay on the server; the script only needs the file types.
       photos: item.photos.map(({ pathname, thumbPathname, ...photo }) => ({
         ...photo,
-        extension: extension(pathname),
-        thumbExtension: extension(thumbPathname),
+        extension: extensionOf(pathname),
+        thumbExtension: extensionOf(thumbPathname),
       })),
     })),
   });

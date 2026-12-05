@@ -1,12 +1,12 @@
-import { createHash } from 'node:crypto';
 import { zipSync, type Zippable } from 'fflate';
 import { db } from '@/lib/db';
-import { slugify } from '@/lib/format';
 import { getUser } from '@/lib/session';
+import { extensionOf } from '@/lib/photos';
 import { getStorage } from '@/lib/storage';
+import { zipBase, zipFolder, zipPathname } from '@/lib/zips';
 
 // With Blob the zip is stored and served by signed link (function responses max out at 4.5 MB),
-// keyed by the photo set so an unchanged set reuses it. Each account keeps only its latest zip.
+// so an unchanged photo set reuses it. Each account keeps only its latest zip.
 export async function GET(_request: Request, context: RouteContext<'/api/items/[id]/zip'>) {
   const user = await getUser();
   if (!user) return new Response('Unauthorized', { status: 401 });
@@ -24,33 +24,30 @@ export async function GET(_request: Request, context: RouteContext<'/api/items/[
     : null;
   if (!item || item.photos.length === 0) return new Response('Not found', { status: 404 });
 
-  const base = slugify(item.name, `stvar-${item.id}`);
+  const base = zipBase(item);
   const storage = getStorage();
-  const version = createHash('sha256')
-    .update(item.photos.map((photo) => photo.pathname).join('|'))
-    .digest('hex')
-    .slice(0, 16);
-  const folder = `zips/${user.id}/`;
-  const zipPathname = `${folder}${item.id}-${version}/${base}.zip`;
+  const pathname = zipPathname(user.id, item);
 
-  const signed = await storage.signedUrl(zipPathname).catch(() => null);
-  if (signed && (await storage.size(zipPathname)) !== null) return Response.redirect(signed, 302);
+  const signed = await storage.signedUrl(pathname).catch(() => null);
+  if (signed && (await storage.size(pathname)) !== null) return Response.redirect(signed, 302);
 
   const files: Zippable = {};
   for (const [index, photo] of item.photos.entries()) {
-    const pathname = photo.freedAt ? photo.thumbPathname : photo.pathname;
-    const file = await storage.read(pathname);
+    const source = photo.freedAt ? photo.thumbPathname : photo.pathname;
+    const file = await storage.read(source);
     if (!file) continue;
     const bytes = new Uint8Array(await new Response(file.body).arrayBuffer());
-    const extension = pathname.split('.').pop();
     // JPEGs are already compressed: store them as is.
-    files[`${base}-${String(index + 1).padStart(2, '0')}.${extension}`] = [bytes, { level: 0 }];
+    files[`${base}-${String(index + 1).padStart(2, '0')}.${extensionOf(source)}`] = [
+      bytes,
+      { level: 0 },
+    ];
   }
   const zip = zipSync(files);
 
   if (signed) {
-    await storage.removeFolder(folder);
-    await storage.save(zipPathname, zip, 'application/zip');
+    await storage.removeFolder(zipFolder(user.id));
+    await storage.save(pathname, zip, 'application/zip');
     return Response.redirect(signed, 302);
   }
   return new Response(zip, {

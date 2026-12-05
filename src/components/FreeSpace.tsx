@@ -1,10 +1,11 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { Eraser, LoaderCircle } from 'lucide-react';
+import { Eraser } from 'lucide-react';
 import { useI18n } from '@/i18n/client';
 import { freeSoldPhotos } from '@/lib/storage-actions';
 import { ghostButton } from './styles';
+import { BusyIcon } from './Spinner';
 
 type Props = {
   /** What would be deleted, or null when nothing can be. */
@@ -15,7 +16,7 @@ type Props = {
 /** Asks once more, then deletes the backed-up large photos of sold items. */
 export default function FreeSpace({ freeable, question }: Props) {
   const { m, plural } = useI18n();
-  const text = m.settings.storage;
+  const text = m.admin.storage;
   const [pending, startTransition] = useTransition();
   const [result, setResult] = useState<string | null>(null);
 
@@ -39,11 +40,7 @@ export default function FreeSpace({ freeable, question }: Props) {
         <div className="flex flex-wrap items-center gap-3">
           {freeable && (
             <button type="button" onClick={free} disabled={pending} className={ghostButton}>
-              {pending ? (
-                <LoaderCircle size={17} aria-hidden="true" className="animate-spin" />
-              ) : (
-                <Eraser size={17} aria-hidden="true" />
-              )}
+              <BusyIcon icon={Eraser} busy={pending} size={17} />
               {text.free}
             </button>
           )}

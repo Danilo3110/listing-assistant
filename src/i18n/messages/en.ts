@@ -37,6 +37,7 @@ export const en: Messages = {
     newItem: 'New item',
     analytics: 'Analytics',
     settings: 'Settings',
+    admin: 'Admin',
     signIn: 'Sign in',
     signOut: 'Sign out',
   },
@@ -698,6 +699,8 @@ export const en: Messages = {
   },
 
   settings: {
+    listings: 'For listings',
+    account: 'Account',
     twoFactor: {
       title: 'Two-step sign-in',
       intro:
@@ -720,30 +723,6 @@ export const en: Messages = {
         code: 'That code isn’t right. Try the next code from the app.',
       },
     },
-    storage: {
-      title: 'Photo storage',
-      intro: 'The free Vercel Blob plan, shared by all accounts.',
-      space: 'Used',
-      uploads: 'Uploads this month',
-      of: '{used} of {limit}',
-      note: 'Just before a limit the app pauses new photos, so Vercel doesn’t lock all of them. Nothing is deleted on its own: photos go only when you delete the item or press “Delete large photos of sold items” here.',
-      freeTitle: 'Free up space',
-      freeable:
-        'Sold items whose photos are backed up: {items}, {size} of large photos. You can delete them here; the thumbnails stay and the originals are in your backup.',
-      items: two('{count} item', '{count} items'),
-      free: 'Delete large photos of sold items',
-      freeConfirm:
-        'Delete the large photos of sold items ({size})? The thumbnails stay and the originals are in your backup. This can’t be undone in the app.',
-      freed: two(
-        '{count} photo was reduced to a thumbnail.',
-        '{count} photos were reduced to thumbnails.',
-      ),
-      nothingToFree: 'No sold items with backed-up photos, so there’s nothing to delete.',
-      notBackedUp: two(
-        '{count} sold item isn’t backed up yet. Back up on your computer: npm run agent -- backup.',
-        '{count} sold items aren’t backed up yet. Back up on your computer: npm run agent -- backup.',
-      ),
-    },
     title: 'Settings',
     intro: 'Fill these in once, and they apply to every listing.',
     delivery: 'Pickup and shipping',
@@ -764,9 +743,43 @@ export const en: Messages = {
     footerPlaceholder: 'e.g. Check out my other ads, discount for several items.',
     save: 'Save settings',
     tooLong: 'A field is too long.',
-    users: 'Users',
-    usersText: 'Invite someone to use the app, make a new-password link or reset the demo account.',
-    usersOpen: 'Open users',
+  },
+
+  admin: {
+    title: 'Admin',
+    intro: 'Running the app: users, the demo account and photo storage.',
+    tabs: { users: 'Users', storage: 'Storage' },
+    storage: {
+      title: 'Photo storage',
+      intro: 'The free Vercel Blob plan, shared by all accounts.',
+      space: 'Used',
+      operations: 'Operations this month',
+      of: '{used} of {limit}',
+      note: 'Vercel counts every photo upload and every folder listing, including browsing Blob in the Vercel dashboard. Just before a limit the app pauses new photos, so Vercel doesn’t lock all of them. Nothing is deleted on its own: photos go only when you delete the item or press “Delete large photos of sold items” here.',
+      freeTitle: 'Free up space',
+      freeable:
+        'Sold items whose photos are backed up: {items}, {size} of large photos. You can delete them here; the thumbnails stay and the originals are in your backup.',
+      items: two('{count} item', '{count} items'),
+      free: 'Delete large photos of sold items',
+      freeConfirm:
+        'Delete the large photos of sold items ({size})? The thumbnails stay and the originals are in your backup. This can’t be undone in the app.',
+      freed: two(
+        '{count} photo was reduced to a thumbnail.',
+        '{count} photos were reduced to thumbnails.',
+      ),
+      nothingToFree: 'No sold items with backed-up photos, so there’s nothing to delete.',
+      notBackedUp: two(
+        '{count} sold item isn’t backed up yet. Back up on your computer: npm run agent -- backup.',
+        '{count} sold items aren’t backed up yet. Back up on your computer: npm run agent -- backup.',
+      ),
+    },
+    sweep: {
+      title: 'Unsaved photos',
+      text: 'Photos sent from the form for an item that was never saved are deleted on their own after a day. This button also clears the ones from before that check, once.',
+      button: 'Clear unsaved photos',
+      done: two('Deleted {count} file.', 'Deleted {count} files.'),
+      nothing: 'No unsaved photos.',
+    },
   },
 
   users: {

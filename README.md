@@ -89,7 +89,7 @@ PUT    /api/agent/items/[id]/listing            the listing (Zod-validated), ite
 
 Every route compares the `Authorization: Bearer` header with `AGENT_TOKEN` in constant time (on SHA-256 digests, so the lengths don't leak either). The listing is saved last, so an item never shows up as ready with half its photos.
 
-The script (`scripts/agent.ts`) keeps one folder per item under `work/`. Photo edits are described in a small JSON file (order, quarter turns, straightening, crop, light) and rendered with sharp: straightening cuts the largest centred rectangle without empty corners, and the result is a 2400 px JPEG under 4 MB with all metadata (including GPS) removed.
+The script (`scripts/agent.ts`) keeps one folder per item under `work/<app host>/`, so items of the local and the deployed app never mix. Photo edits are described in a small JSON file (order, quarter turns, straightening, crop, light) and rendered with sharp: straightening cuts the largest centred rectangle without empty corners, and the result is a 2400 px JPEG under 4 MB with all metadata (including GPS) removed.
 
 ### Access checks
 

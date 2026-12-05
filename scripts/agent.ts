@@ -5,8 +5,8 @@
  *
  *   npm run agent -- list [--status all]
  *   npm run agent -- pull [--status WAITING] [--id 12]
- *   npm run agent -- render work/12-columbia-jakna
- *   npm run agent -- push work/12-columbia-jakna [--no-photos]
+ *   npm run agent -- render work/127.0.0.1-5186/12-columbia-jakna
+ *   npm run agent -- push work/127.0.0.1-5186/12-columbia-jakna [--no-photos]
  *
  * Reads AGENT_BASE_URL and AGENT_TOKEN from .env, or from the file given with --env
  * (for example .env.agent, which points at the deployed app).
@@ -21,7 +21,6 @@ import { listingSchema } from '../src/lib/agent';
 import { slugify } from '../src/lib/format';
 import { keptArea } from '../src/lib/photo-edit';
 
-const WORK_DIR = path.resolve('work');
 /** Long side of an edited listing photo. Plenty for the site, small enough to upload quickly. */
 const FINAL_SIDE = 2400;
 const PREVIEW_SIDE = 1600;
@@ -42,6 +41,11 @@ const { values: options, positionals } = parseArgs({
 if (existsSync(options.env)) process.loadEnvFile(options.env);
 const BASE_URL = process.env.AGENT_BASE_URL ?? 'http://127.0.0.1:5186';
 const TOKEN = process.env.AGENT_TOKEN ?? '';
+/**
+ * One folder per app, e.g. work/oglas-studio.vercel.app and work/127.0.0.1-5186. Item ids start
+ * at 1 in every database, so the local and the deployed item 1 must not share a folder.
+ */
+const WORK_DIR = path.resolve('work', new URL(BASE_URL).host.replace(/[^a-z0-9.-]/gi, '-'));
 
 // --- API -------------------------------------------------------------------------------------
 
@@ -307,9 +311,14 @@ async function push(folderArgument: string | undefined) {
 }
 
 async function folderFrom(argument: string | undefined) {
-  if (!argument) throw new Error('Give the item folder, e.g. work/12-columbia-jakna.');
+  const example = path.relative(process.cwd(), path.join(WORK_DIR, '12-columbia-jakna'));
+  if (!argument) throw new Error(`Give the item folder, e.g. ${example}.`);
   const folder = path.resolve(argument);
   if (!existsSync(path.join(folder, 'item.json'))) throw new Error(`${folder} has no item.json.`);
+  // Pushing a local item to the deployed app (or back) would overwrite a different item.
+  if (path.relative(WORK_DIR, path.dirname(folder)) !== '') {
+    throw new Error(`${folder} doesn't belong to ${BASE_URL}. Use the --env file of its app.`);
+  }
   return folder;
 }
 

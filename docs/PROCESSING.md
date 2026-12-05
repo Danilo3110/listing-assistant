@@ -18,14 +18,14 @@ The script talks to the app through `/api/agent/*` with the `AGENT_TOKEN` bearer
 ```bash
 npm run agent -- list [--status WAITING|READY|POSTED|SOLD|all]   # default: all
 npm run agent -- pull [--status WAITING] [--id 12]                # default: WAITING; --id pulls one item whatever its status
-npm run agent -- render work/12-columbia-jakna                    # edits.json -> final/*.jpg
-npm run agent -- push work/12-columbia-jakna [--no-photos]        # final photos, then listing.json
+npm run agent -- render work/oglas-studio.vercel.app/12-columbia-jakna   # edits.json -> final/*.jpg
+npm run agent -- push work/oglas-studio.vercel.app/12-columbia-jakna     # final photos, then listing.json
 ```
 
-`pull` writes one folder per item (`work/` is git-ignored):
+`pull` writes one folder per item, under a folder for the app it came from (`work/` is git-ignored). Item ids start at 1 in every database, so the local item 1 and the deployed item 1 never share a folder, and `render` and `push` refuse a folder that belongs to another app than the one `--env` points at:
 
 ```
-work/12-columbia-jakna/
+work/oglas-studio.vercel.app/12-columbia-jakna/
   item.json        everything the owner entered, with Serbian labels and the KP field values
   original/01.jpg  the photos exactly as uploaded, in the owner's order
   preview/01.jpg   1600 px copies, to look at
@@ -164,11 +164,11 @@ Choosing and ordering:
 
 Leave out blurry shots and near duplicates. Up to 10 photos. Keep the edits light: straighten, crop, a little light. Never retouch the item itself, change its colour or remove a defect. The result has to look like a good phone photo, not a generated image.
 
-Run `npm run agent -- render work/<folder>`, then look at every `final/*.jpg`. Fix `edits.json` and render again if a crop cuts the item or a photo is still too dark.
+Run `npm run agent -- render work/<app>/<folder>`, then look at every `final/*.jpg`. Fix `edits.json` and render again if a crop cuts the item or a photo is still too dark.
 
 ### 6. Push
 
-`npm run agent -- push work/<folder>` replaces the item's listing photos with `final/*.jpg` and then saves `listing.json`. The listing goes last, so an item never shows up as ready with half its photos. A waiting item becomes "Listing ready". Posted and sold items keep their status. To change only the text, add `--no-photos`.
+`npm run agent -- push work/<app>/<folder>` replaces the item's listing photos with `final/*.jpg` and then saves `listing.json`. The listing goes last, so an item never shows up as ready with half its photos. A waiting item becomes "Listing ready". Posted and sold items keep their status. To change only the text, add `--no-photos`.
 
 ### 7. Report
 

@@ -13,11 +13,17 @@ const TONES: Record<StatusTone, string> = {
   dark: 'bg-ink text-paper',
 };
 
-export default function StatusBadge({ status }: { status: ItemStatus }) {
+export default function StatusBadge({
+  status,
+  className = '',
+}: {
+  status: ItemStatus;
+  className?: string;
+}) {
   const { m } = useI18n();
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.78rem] font-bold whitespace-nowrap ${TONES[STATUS_TONES[status]]}`}
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.78rem] font-bold whitespace-nowrap ${TONES[STATUS_TONES[status]]} ${className}`}
     >
       <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
       {m.statuses[status]}

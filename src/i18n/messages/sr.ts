@@ -341,6 +341,7 @@ export const sr = {
     photos: plural('{count} slika', '{count} slike', '{count} slika'),
     onSaleFor: plural('{count} dan u prodaji', '{count} dana u prodaji', '{count} dana u prodaji'),
     wasPrice: 'bilo {amount}',
+    noPrice: 'Još bez cene',
     added: 'Dodato {date}',
     since: {
       POSTED: 'U prodaji od {date}',

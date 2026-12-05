@@ -342,6 +342,7 @@ export const en: Messages = {
     photos: two('{count} photo', '{count} photos'),
     onSaleFor: two('{count} day on sale', '{count} days on sale'),
     wasPrice: 'was {amount}',
+    noPrice: 'No price yet',
     added: 'Added {date}',
     since: {
       POSTED: 'On sale since {date}',

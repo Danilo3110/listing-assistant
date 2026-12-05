@@ -18,16 +18,19 @@ function ListingPreview({ text }: { text: Messages['landing']['preview'] }) {
       <div className="overflow-hidden rounded-[22px] border border-line bg-surface shadow-soft">
         <div className="relative aspect-[4/3] bg-[linear-gradient(135deg,#2b3a36_0%,#1e5a48_55%,#c85a24_140%)]">
           <div className="absolute inset-x-[22%] top-[14%] bottom-[10%] rounded-t-[42%] rounded-b-2xl bg-[#11201b]/70 ring-1 ring-white/10" />
-          <span className="absolute top-3 left-3 rounded-full bg-black/55 px-2.5 py-0.5 text-[0.72rem] font-bold text-white">
+          <StatusBadge
+            status="READY"
+            className="absolute top-3 left-3 shadow-sm ring-1 ring-black/5"
+          />
+          <span className="absolute right-3 bottom-3 rounded-full bg-black/55 px-2.5 py-0.5 text-[0.72rem] font-bold text-white">
             {text.cover}
           </span>
         </div>
         <div className="grid gap-2 p-4">
-          <div className="flex items-center justify-between gap-2">
-            <StatusBadge status="READY" />
-            <span className="text-[1.15rem] font-extrabold text-accent">{text.price}</span>
+          <div className="flex items-baseline justify-between gap-3">
+            <p className="font-bold">{text.title}</p>
+            <span className="shrink-0 text-[1.15rem] font-extrabold text-accent">{text.price}</span>
           </div>
-          <p className="font-bold">{text.title}</p>
           <p className="text-[0.88rem] text-muted">{text.text}</p>
           <div className="mt-1 flex gap-2">
             <span className="rounded-full border border-line-strong px-3 py-1 text-[0.78rem] font-bold">

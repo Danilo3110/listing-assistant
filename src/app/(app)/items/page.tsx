@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ImageOff, MessageSquareText, Plus } from 'lucide-react';
+import { Camera, ImageOff, MessageSquareText, Plus } from 'lucide-react';
 import PhotoImg from '@/components/PhotoImg';
 import StatusBadge from '@/components/StatusBadge';
 import { primaryButton } from '@/components/styles';
@@ -129,9 +129,9 @@ export default async function ItemsPage({ searchParams }: PageProps<'/items'>) {
               <li key={item.id}>
                 <Link
                   href={`/items/${item.id}`}
-                  className="group block h-full overflow-hidden rounded-[18px] border border-line bg-surface transition hover:border-line-strong hover:shadow-soft"
+                  className="group flex h-full flex-col overflow-hidden rounded-[18px] border border-line bg-surface transition hover:border-line-strong hover:shadow-soft"
                 >
-                  <div className="aspect-[4/5] bg-sunken">
+                  <div className="relative aspect-[4/5] overflow-hidden bg-sunken">
                     {item.coverId ? (
                       <PhotoImg
                         id={item.coverId}
@@ -144,14 +144,24 @@ export default async function ItemsPage({ searchParams }: PageProps<'/items'>) {
                         <ImageOff size={26} aria-hidden="true" />
                       </span>
                     )}
+                    <StatusBadge
+                      status={item.status}
+                      className="absolute top-2.5 left-2.5 shadow-sm ring-1 ring-black/5"
+                    />
+                    {item.photoCount > 0 && (
+                      <span className="absolute right-2.5 bottom-2.5 inline-flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-[0.75rem] font-bold text-white backdrop-blur-sm">
+                        <Camera size={13} aria-hidden="true" />
+                        <span aria-hidden="true">{item.photoCount}</span>
+                        <span className="sr-only">{plural(m.items.photos, item.photoCount)}</span>
+                      </span>
+                    )}
                   </div>
-                  <div className="grid gap-1.5 p-3">
-                    <p className="line-clamp-2 leading-snug font-bold">
+                  <div className="flex flex-1 flex-col gap-1.5 p-3">
+                    {/* Always two lines tall, so the rows below line up across a grid row. */}
+                    <p className="line-clamp-2 min-h-[2lh] leading-snug font-bold">
                       {item.listing?.title || item.name || meta}
                     </p>
-                    <p className="text-[0.85rem] text-muted">
-                      {meta} · {plural(m.items.photos, item.photoCount)}
-                    </p>
+                    <p className="text-[0.85rem] text-muted">{meta}</p>
                     <p className="text-[0.82rem] text-muted">
                       {format(m.items.added, { date: dateTime(item.createdAt) })}
                     </p>
@@ -162,23 +172,38 @@ export default async function ItemsPage({ searchParams }: PageProps<'/items'>) {
                           .join(' · ')}
                       </p>
                     )}
-                    <div className="mt-0.5 flex flex-wrap items-center justify-between gap-2">
-                      <StatusBadge status={item.status} />
-                      {shownPrice !== null && (
-                        <span className="flex items-baseline gap-1.5">
-                          {discounted && (
-                            <s className="text-[0.8rem] text-muted">
-                              <span className="sr-only">
-                                {format(m.items.wasPrice, { amount: price(first) })}
-                              </span>
-                              <span aria-hidden="true">{price(first)}</span>
-                            </s>
-                          )}
-                          <span className="text-[0.92rem] font-extrabold text-accent">
-                            {price(shownPrice)}
-                          </span>
-                        </span>
-                      )}
+                    <div className="@container mt-auto pt-1.5">
+                      <div className="flex items-baseline gap-x-2 border-t border-line pt-2.5 leading-6 whitespace-nowrap">
+                        {shownPrice === null ? (
+                          <span className="text-[0.85rem] text-muted">{m.items.noPrice}</span>
+                        ) : (
+                          <>
+                            <span className="text-[1.02rem] font-extrabold text-accent">
+                              {price(shownPrice)}
+                            </span>
+                            {discounted && (
+                              <>
+                                <span className="sr-only">
+                                  {format(m.items.wasPrice, { amount: price(first) })}
+                                </span>
+                                {/* A narrow card has no room for both prices: it shows the cut. */}
+                                <s
+                                  aria-hidden="true"
+                                  className="text-[0.8rem] leading-none text-muted @max-[10rem]:hidden"
+                                >
+                                  {price(first)}
+                                </s>
+                                <span
+                                  aria-hidden="true"
+                                  className="rounded-full bg-accent-soft px-1.5 text-[0.75rem] leading-5 font-bold text-accent @min-[10rem]:hidden"
+                                >
+                                  −{Math.round((1 - shownPrice / first) * 100)}%
+                                </span>
+                              </>
+                            )}
+                          </>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </Link>

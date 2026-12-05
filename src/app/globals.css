@@ -1,0 +1,129 @@
+@import 'tailwindcss';
+
+/*
+ * Dark mode follows the device unless the owner picked a theme: <html data-theme="light|dark">
+ * comes from a cookie, so the first paint is already right and no script is needed for it.
+ */
+@custom-variant dark {
+  &:where([data-theme='dark'], [data-theme='dark'] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme='light']), :root:not([data-theme='light']) *) {
+      @slot;
+    }
+  }
+}
+
+@theme {
+  --color-paper: #f4f3ef;
+  --color-surface: #ffffff;
+  /* Text fields and chips: white on the light theme, a shade darker than cards on the dark one. */
+  --color-field: #ffffff;
+  /* Behind photos while they load, and other recessed areas. */
+  --color-sunken: #e9e7e1;
+  --color-ink: #191d1b;
+  --color-muted: #5f6763;
+  --color-line: #e3e1da;
+  --color-line-strong: #cdc9bf;
+  --color-primary: #1e5a48;
+  --color-primary-dark: #154536;
+  --color-primary-soft: #e3efe9;
+  /* Text and icons on a primary background. */
+  --color-on-primary: #ffffff;
+  --color-accent: #c85a24;
+  --color-accent-soft: #fbe9de;
+  --color-amber: #8a5a0b;
+  --color-amber-soft: #fbf0d6;
+  --color-blue: #2152b8;
+  --color-blue-soft: #e5ecfa;
+  --color-danger: #b4442c;
+  --color-danger-soft: #fbe9e4;
+
+  --shadow-soft: 0 18px 40px -26px rgb(25 29 27 / 0.4);
+  --shadow-bar: 0 -10px 30px -18px rgb(25 29 27 / 0.35);
+}
+
+/* next/font sets --font-manrope on <html>, so this has to be inline. */
+@theme inline {
+  --font-sans: var(--font-manrope), system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+/* The same names with dark values. Utilities read the variables, so no dark: classes are needed. */
+:root {
+  color-scheme: light;
+
+  @variant dark {
+    color-scheme: dark;
+    --color-paper: #101412;
+    --color-surface: #181d1b;
+    --color-field: #121715;
+    --color-sunken: #222826;
+    --color-ink: #e8ebe9;
+    --color-muted: #9ba49f;
+    --color-line: #262d2a;
+    --color-line-strong: #39423e;
+    --color-primary: #5fc29b;
+    --color-primary-dark: #80d3b2;
+    --color-primary-soft: #17302a;
+    --color-on-primary: #0b1d16;
+    --color-accent: #f2925f;
+    --color-accent-soft: #3a2318;
+    --color-amber: #e8bb62;
+    --color-amber-soft: #302610;
+    --color-blue: #8fb3ff;
+    --color-blue-soft: #19243c;
+    --color-danger: #f28a72;
+    --color-danger-soft: #371b15;
+    --shadow-soft: 0 18px 40px -26px rgb(0 0 0 / 0.8);
+    --shadow-bar: 0 -10px 30px -18px rgb(0 0 0 / 0.7);
+  }
+}
+
+@utility container {
+  width: min(1080px, calc(100% - 32px));
+  margin-inline: auto;
+
+  @variant md {
+    width: min(1080px, calc(100% - 56px));
+  }
+}
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    line-height: 1.55;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-weight: 800;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  main:focus {
+    outline: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}

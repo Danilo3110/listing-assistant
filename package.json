@@ -1,0 +1,56 @@
+{
+  "name": "listing-assistant",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Turns photos, measurements and a few notes into ready-to-post classified ads for used clothes (Next.js, TypeScript, Tailwind, Prisma).",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "dev": "next dev -H 0.0.0.0 -p 5186",
+    "build": "next build",
+    "start": "next start -H 0.0.0.0 -p 5187",
+    "lint": "eslint",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "format": "prettier --write src scripts prisma *.json *.ts *.mts *.mjs *.md",
+    "postinstall": "prisma generate",
+    "db:start": "prisma dev --name oglasi --detach",
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy",
+    "db:seed": "prisma db seed",
+    "db:studio": "prisma studio",
+    "agent": "tsx scripts/agent.ts"
+  },
+  "dependencies": {
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "@vercel/blob": "2.9.0",
+    "better-auth": "1.7.29",
+    "fflate": "0.8.3",
+    "lucide-react": "1.85.0",
+    "next": "16.4.6",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/turbopack": "4.3.3",
+    "@types/node": "24.19.4",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "dotenv": "18.0.10",
+    "eslint": "9.39.5",
+    "eslint-config-next": "16.4.6",
+    "prettier": "3.10.1",
+    "prettier-plugin-tailwindcss": "0.8.1",
+    "prisma": "7.10.1",
+    "sharp": "0.35.6",
+    "tailwindcss": "4.3.3",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3",
+    "vite": "8.4.1",
+    "vitest": "5.1.2"
+  }
+}

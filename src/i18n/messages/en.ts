@@ -1,0 +1,425 @@
+import type { Messages } from './sr';
+
+export const en: Messages = {
+  meta: {
+    title: 'From photos to a finished listing',
+    description:
+      'Take photos, measure and add a few notes, and get a finished listing for second-hand clothes: title, description, a suggested price and tidied photos.',
+  },
+
+  common: {
+    price: '{amount} RSD',
+    currency: 'RSD',
+    cm: 'cm',
+    save: 'Save',
+    cancel: 'Cancel',
+    edit: 'Edit',
+    copy: 'Copy',
+    copied: 'Copied',
+    copyManually: 'Select and copy by hand',
+    loading: 'Loading…',
+    optional: 'optional',
+    allOptional: 'all optional',
+    saved: 'Saved',
+    error: 'Something went wrong, please try again.',
+  },
+
+  nav: {
+    menu: 'Main menu',
+    items: 'Items',
+    newItem: 'New item',
+    settings: 'Settings',
+    signIn: 'Sign in',
+    signOut: 'Sign out',
+  },
+
+  prefs: {
+    language: 'Language',
+    languageNames: { sr: 'Srpski', en: 'English' },
+    theme: 'Theme',
+    themes: { system: 'Theme: same as device', light: 'Theme: light', dark: 'Theme: dark' },
+  },
+
+  categories: {
+    JACKET: 'Jacket',
+    VEST: 'Vest',
+    HOODIE: 'Hoodie',
+    SWEATER: 'Sweater',
+    SKI_PANTS: 'Ski pants',
+    PANTS: 'Trousers',
+    OTHER: 'Other',
+  },
+
+  conditions: {
+    NEW_WITH_TAGS: 'New with tags',
+    NEW_WITHOUT_TAGS: 'New, no tags',
+    WORN_ONCE_OR_TWICE: 'Worn once or twice',
+    WORN_EXCELLENT: 'Worn, excellent',
+  },
+
+  statuses: {
+    WAITING: 'Waiting',
+    READY: 'Listing ready',
+    POSTED: 'Posted',
+    SOLD: 'Sold',
+  },
+
+  measurements: {
+    chest: {
+      label: 'Pit to pit',
+      hint: 'Zipped up and laid flat: the width just below the sleeves, edge to edge.',
+    },
+    shoulders: { label: 'Shoulders', hint: 'From shoulder seam to shoulder seam.' },
+    length: { label: 'Length', hint: 'On the back, from the collar to the hem.' },
+    sleeve: {
+      label: 'Sleeve',
+      hint: 'From the shoulder seam to the cuff. No shoulder seam: from the collar, and say so in the notes.',
+    },
+    waist: { label: 'Waist', hint: 'Buttoned and flat: edge to edge, not all the way round.' },
+    outseam: { label: 'Outseam', hint: 'Down the side, from the top of the waistband to the hem.' },
+    inseam: { label: 'Inseam', hint: 'From the crotch to the hem.' },
+    legOpening: { label: 'Leg opening', hint: 'Width of the leg at the hem, laid flat.' },
+  },
+
+  features: {
+    waterproof: 'Waterproof',
+    windproof: 'Windproof',
+    down: 'Down filled',
+    insulated: 'Lined, warm',
+    hood: 'Hood',
+    detachableHood: 'Detachable hood',
+    fleece: 'Fleece lined',
+    fullZip: 'Full zip',
+    turtleneck: 'Turtleneck',
+    braces: 'Braces',
+    gaiters: 'Snow gaiters',
+    vents: 'Vents',
+    skiPass: 'Ski pass pocket',
+    adjustableWaist: 'Adjustable waist',
+    stretch: 'Stretch fabric',
+    manyPockets: 'Lots of pockets',
+    reflective: 'Reflective details',
+    receipt: 'Have the receipt',
+  },
+
+  photoTips: {
+    basics:
+      'Daylight by a window, no flash. A plain background, the item on a hanger or laid flat. Hold the phone straight and leave a little room around the edges.',
+    top: [
+      'The whole item from the front, zipped up (this is the cover)',
+      'The whole item from the back',
+      'The label with the brand and size',
+      'The care label with the fabric (usually inside, on the side)',
+      'Hood, collar or zip up close',
+      'The lining',
+      'The fabric up close, in daylight',
+      'Cuffs and hem (they show the condition)',
+      'Worn, in a mirror, no face (optional, but buyers love it)',
+      'Any flaw up close',
+    ],
+    bottom: [
+      'The whole pair from the front (this is the cover)',
+      'The whole pair from the back',
+      'The label with the brand and size',
+      'The care label with the fabric',
+      'Waistband, zip or braces',
+      'Pockets and details (on ski pants: the gaiters inside)',
+      'The fabric up close',
+      'Knees and hems (they show the condition)',
+      'Worn, in a mirror, no face (optional, but buyers love it)',
+      'Any flaw up close',
+    ],
+    other: [
+      'The whole item from the front (this is the cover)',
+      'The whole item from the back or side',
+      'The label with the brand and size',
+      'The care label with the fabric',
+      'The most important details up close',
+      'Places that show the condition',
+      'Worn, in a mirror, no face (optional, but buyers love it)',
+      'Any flaw up close',
+    ],
+  },
+
+  landing: {
+    badge: 'For second-hand clothes',
+    title: 'From photos to a finished listing',
+    intro:
+      'Photograph the item with your phone, take a few measurements and jot down some notes. You get a title, a description, a suggested price and tidied photos, ready to post.',
+    signIn: 'Sign in',
+    github: 'Code on GitHub',
+    private: 'A private app: items, photos and listings are visible to the owner only.',
+    stepsTitle: 'How it works',
+    step: 'Step {number}',
+    steps: [
+      {
+        title: 'Photograph and measure',
+        text: 'Up to 10 phone photos, measurements that depend on the kind of item and a few notes on what to highlight. Every field is optional.',
+      },
+      {
+        title: 'The listing gets written',
+        text: 'Claude reads the labels, finds the same product, checks prices of similar ads, writes the title and description and crops the photos.',
+      },
+      {
+        title: 'Post and keep track',
+        text: 'Copy the text with one tap, download the photos in order and follow every item until it sells.',
+      },
+    ],
+    preview: {
+      cover: '1 · cover',
+      price: '6,500 RSD',
+      title: "Men's winter jacket, waterproof, size L, like new",
+      text: 'Worn twice. Pit to pit 61 cm, length 76 cm, sleeve 66 cm. Fits 178–185 cm…',
+      copyTitle: 'Copy title',
+      copyDescription: 'Copy description',
+    },
+    footer: 'Next.js, TypeScript, Tailwind CSS, Prisma and Vercel Blob.',
+  },
+
+  login: {
+    title: 'Sign in',
+    intro: 'Your items and listings are visible to you only.',
+    email: 'Email',
+    password: 'Password',
+    submit: 'Sign in',
+    errors: {
+      missing: 'Enter your email and password.',
+      credentials: 'Wrong email or password.',
+    },
+  },
+
+  items: {
+    title: 'My items',
+    none: 'Nothing added yet.',
+    count: { one: '{count} item', other: '{count} items' },
+    earned: 'sold for {amount}',
+    waiting: { one: '{count} item is waiting.', other: '{count} items are waiting.' },
+    waitingHelp:
+      'When you are done adding, write {command} in the chat with Claude: you get a title, a description, a suggested price and tidied photos.',
+    command: '“obradi”',
+    filters: 'Filter by status',
+    all: 'All',
+    emptyTitle: 'Start with your first item',
+    emptyText:
+      'Photograph it, take a few measurements and add a short note. The rest happens when it is processed.',
+    emptyFilterTitle: 'No items with this status',
+    emptyFilterText: 'Pick another filter above.',
+    addFirst: 'Add your first item',
+    photos: { one: '{count} photo', other: '{count} photos' },
+  },
+
+  item: {
+    back: 'My items',
+    waiting:
+      'The listing is not written yet. Write {command} in the chat with Claude, or write it yourself.',
+    outdated:
+      'The item changed after its listing was written, so it is waiting to be processed again. The previous listing is below.',
+    input: 'What you entered',
+    noPhotos: 'No photos.',
+    photoAlt: '{name}, photo {number}',
+    cover: '1 · cover',
+    download: 'Download photo {number}',
+    fields: {
+      name: 'Name',
+      brand: 'Brand',
+      originalPrice: 'Paid new',
+      priceEstimate: 'My estimate',
+      minPrice: 'Lowest I accept',
+      features: 'Details',
+      defects: 'Flaws',
+      notes: 'Notes',
+    },
+    delete: 'Delete',
+    deleteConfirm: 'Delete the item and all its photos?',
+    deleteYes: 'Yes, delete',
+    deleteNo: 'No',
+  },
+
+  listing: {
+    title: 'Listing',
+    zip: 'Download all photos (.zip)',
+    order:
+      'Add them to the listing in this order. On a phone, touch and hold a photo, then choose “Save image”.',
+    noFinals: 'The edited photos are not here yet. Until then you can use your own photos below.',
+    titleLabel: 'Title',
+    price: 'Price',
+    description: 'Description',
+    comparables: 'Similar ads ({count})',
+    product: 'Same product',
+    productPage: 'Product page',
+    status: 'Status',
+    ownerEdited: 'You edited this text',
+    editText: 'Edit text',
+    write: 'Write the listing yourself',
+    form: {
+      title: 'Title',
+      titleHint: 'Brand, kind, size and the main feature: buyers search for those words.',
+      characters: { one: '{count} character', other: '{count} characters' },
+      description: 'Description',
+      descriptionHint: 'An empty line starts a new paragraph.',
+      price: 'Price',
+      kpCategory: 'Category on KP',
+      kpCategoryPlaceholder: 'e.g. Odeća | Muška › Jakne i šuškavci',
+      save: 'Save listing',
+      errors: {
+        title: 'The title needs 5 to 100 characters.',
+        description: 'The description needs 20 to 5000 characters.',
+        price: 'Enter the price in dinars, e.g. 8500.',
+        kpCategory: 'At most 120 characters.',
+      },
+    },
+    kp: {
+      title: 'For the KP form',
+      hint: 'You pick these when posting the listing on KupujemProdajem.',
+      category: 'Category',
+      condition: 'Condition',
+      size: 'Size',
+      brand: 'Brand',
+      delivery: 'Delivery',
+      pickup: 'Lično preuzimanje',
+      shipping: 'Dostava',
+    },
+  },
+
+  status: {
+    posted: 'I posted it',
+    sold: 'Sold',
+    soldQuestion: 'What did it sell for?',
+    notPosted: 'Not posted yet',
+    notSold: 'Not sold after all',
+    reprocess: 'Process again',
+    errors: {
+      unknown: 'Unknown status.',
+      notWritten: 'The listing is not written yet.',
+      price: 'Enter the price in dinars.',
+    },
+  },
+
+  form: {
+    newTitle: 'New item',
+    newIntro:
+      'Every field is optional. The more you add, the more accurate the listing, and photos of the labels matter most.',
+    editTitle: 'Edit',
+    editIntro: 'Change what you need and save.',
+    editIntroReady:
+      'The listing is already written. If you change something, the item goes back to be processed.',
+    savedNext: 'Saved: {name}. You can add the next item right away.',
+    savedNextUnnamed: 'Saved. You can add the next item right away.',
+    view: 'View',
+    saving: 'Saving…',
+    uploading: 'Uploading photos {current}/{total}…',
+    submitNew: 'Save item',
+    submitEdit: 'Save changes',
+    needPhotoOrName: 'Add at least one photo or a name.',
+    waitForPhotos: 'Wait for the photos to get ready.',
+    removeBroken: 'Remove the photos that could not be opened.',
+    tooManyPhotos: 'At most {max} photos per item.',
+
+    photos: {
+      title: 'Photos',
+      add: 'Add photos',
+      full: '{max} photos added',
+      help: 'On a phone, the camera or gallery; on a computer, drop photos here. Order does not matter: the cover is picked when the item is processed.',
+      tips: 'What to photograph and how',
+      preparing: 'Preparing photo',
+      alt: 'Photo {number}',
+      remove: 'Remove photo {number}',
+      cantOpen:
+        'The browser cannot open this photo (probably HEIC). Send it from the phone or save it as JPG.',
+    },
+
+    about: {
+      title: 'What it is',
+      name: 'Name',
+      namePlaceholder: 'e.g. winter jacket, black',
+      brand: 'Brand',
+      brandPlaceholder: 'if you know it, e.g. Columbia',
+      brandHint: 'Leave it empty and it will be read from the label.',
+      category: 'Kind',
+      size: 'Size',
+      sizePlaceholder: 'from the label, e.g. L, 52 or 34/32',
+      sizeShortcuts: 'Quick size choice',
+      condition: 'Condition',
+    },
+
+    measurements: {
+      title: 'Measurements in cm',
+      intro: 'Lay the item flat, zip it up and measure without stretching.',
+      custom: 'Your measurements',
+      customName: 'Name of measurement {number}',
+      customPlaceholder: 'e.g. Hood depth',
+      customCm: 'Measurement {number} in cm',
+      remove: 'Remove measurement {number}',
+      add: 'Add your own',
+    },
+
+    highlights: {
+      title: 'What to highlight',
+      features: 'Details',
+      featuresHint: 'Tick what applies. Nothing is required.',
+      defects: 'Flaws',
+      defectsPlaceholder: 'e.g. a small mark on the sleeve',
+      defectsHint: 'Leave it empty if there are none.',
+      notes: 'Notes, in short points',
+      notesPlaceholder: 'e.g. bought last winter, worn twice, really warm',
+    },
+
+    price: {
+      title: 'Price',
+      intro:
+        'The real price is suggested after checking similar ads on KP. Your estimate only helps.',
+      estimate: 'My estimate',
+      min: 'Lowest I accept',
+      minHint: 'Never written in the listing.',
+      original: 'Paid new',
+      placeholder: 'if you know',
+    },
+
+    errors: {
+      cm: 'Enter a number from 1 to 400.',
+      price: 'Enter the price in dinars, e.g. 8500.',
+      customLabel: 'Say what was measured.',
+      customCm: 'Enter the measurement in cm.',
+      tooLong: 'Too long.',
+      invalid: 'Not a valid value.',
+    },
+  },
+
+  photoErrors: {
+    missing: 'A photo is missing.',
+    tooLarge: 'The photo is too large.',
+    notImage: 'The file is not a JPEG, PNG or WebP image.',
+    tooMany: 'At most 10 photos per item.',
+    badKey: 'Invalid photo address.',
+    failed: 'The photo could not be uploaded.',
+  },
+
+  settings: {
+    title: 'Settings',
+    intro: 'Fill these in once and they apply to every listing.',
+    delivery: 'Pickup and shipping',
+    city: 'City or district',
+    cityPlaceholder: 'e.g. Beograd, Novi Beograd',
+    pickup: 'Pickup in person',
+    shipping: 'I ship by courier',
+    fit: 'Who it fits',
+    fitHint:
+      'A general guide for your items. Each listing narrows it down from that item’s measurements.',
+    height: 'Height',
+    heightPlaceholder: 'e.g. 175–182 cm',
+    weight: 'Weight',
+    weightPlaceholder: 'e.g. 74–90 kg',
+    build: 'Build',
+    buildPlaceholder: 'e.g. broad shoulders',
+    footer: 'At the end of every listing',
+    footerPlaceholder: 'e.g. Check out my other listings, discount for several items.',
+    save: 'Save settings',
+    tooLong: 'One of the fields is too long.',
+  },
+
+  notFound: {
+    title: 'This page does not exist',
+    text: 'The item may have been deleted, or the address is wrong.',
+    back: 'To my items',
+  },
+};

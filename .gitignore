@@ -1,0 +1,18 @@
+node_modules/
+.next/
+out/
+src/generated/
+*.local
+*.log
+*.tsbuildinfo
+next-env.d.ts
+.env*
+!.env.example
+.vercel
+.DS_Store
+Thumbs.db
+
+# Photos saved by the local storage driver (development only).
+.data/
+# Items downloaded by `npm run agent -- pull` for processing.
+work/

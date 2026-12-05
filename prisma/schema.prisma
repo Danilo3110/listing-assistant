@@ -1,0 +1,199 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Category {
+  JACKET
+  VEST
+  HOODIE
+  SWEATER
+  SKI_PANTS
+  PANTS
+  OTHER
+}
+
+enum Condition {
+  NEW_WITH_TAGS
+  NEW_WITHOUT_TAGS
+  WORN_ONCE_OR_TWICE
+  WORN_EXCELLENT
+}
+
+/// WAITING: saved, waiting for a listing. READY: the listing is written.
+/// POSTED: the owner put it online. SOLD: done.
+enum ItemStatus {
+  WAITING
+  READY
+  POSTED
+  SOLD
+}
+
+/// ORIGINAL: what the owner uploaded. FINAL: cropped and corrected, in listing order.
+enum PhotoKind {
+  ORIGINAL
+  FINAL
+}
+
+model Item {
+  id                 Int         @id @default(autoincrement())
+  userId             String
+  user               User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name               String      @default("")
+  category           Category
+  size               String?
+  condition          Condition?
+  /// Measurements in cm keyed by field (see MEASUREMENTS in src/lib/catalog.ts), e.g. {"chest": 60}.
+  measurements       Json        @default("{}")
+  /// Extra measurements the owner named, e.g. [{"label": "Hood depth", "cm": 32}].
+  customMeasurements Json        @default("[]")
+  /// Brand, if the owner knows it. Otherwise it's read from the label photos.
+  brand              String?
+  /// What the owner paid, in RSD. Mentioned in the listing when it helps.
+  originalPrice      Int?
+  /// The owner's own guess at a price, in RSD. The listing's price is based on similar ads.
+  priceEstimate      Int?
+  /// The lowest price the owner accepts, in RSD. Private: never written into a listing.
+  minPrice           Int?
+  /// Features ticked in the form, e.g. ["waterproof", "hood"] (see FEATURES in src/lib/catalog.ts).
+  features           String[]    @default([])
+  /// Flaws worth mentioning. Empty means none.
+  defects            String?
+  notes              String?
+  status             ItemStatus  @default(WAITING)
+  /// Set when the item changes after its listing was written, so it gets written again.
+  listingOutdated    Boolean     @default(false)
+  soldPrice          Int?
+  soldAt             DateTime?
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+  photos             Photo[]
+  listing            Listing?
+
+  @@index([userId, status, createdAt])
+}
+
+model Photo {
+  id        String    @id @default(cuid())
+  itemId    Int
+  item      Item      @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  kind      PhotoKind
+  position  Int
+  /// Keys in the photo storage (Vercel Blob or the local .data folder). Never sent to the browser.
+  pathname      String    @unique
+  /// A small copy (about 480 px) for lists and grids, made in the browser before the upload.
+  thumbPathname String    @unique
+  width     Int
+  height    Int
+  size      Int
+  createdAt DateTime  @default(now())
+
+  @@index([itemId, kind, position])
+}
+
+model Listing {
+  itemId      Int      @id
+  item        Item     @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  title       String
+  description String
+  /// Suggested asking price in RSD.
+  price       Int
+  /// Why this price: the range of similar ads and what was taken into account.
+  priceNote   String?
+  /// Similar ads that were checked: [{"title": "...", "price": 4500, "url": "https://..."}].
+  comparables Json     @default("[]")
+  productName String?
+  productUrl  String?
+  /// Category path on KupujemProdajem, e.g. "Odeća | Muška › Jakne i šuškavci".
+  kpCategory  String?
+  /// True when the owner changed the text in the app. Reprocessing keeps their wording.
+  ownerEdited Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+/// One row per user: details that go into every listing.
+model Settings {
+  userId     String  @id
+  user       User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  city       String  @default("")
+  pickup     Boolean @default(true)
+  shipping   Boolean @default(true)
+  /// Who the clothes fit, e.g. "175–182 cm", "74–90 kg", "broad shoulders".
+  fitHeight  String  @default("")
+  fitWeight  String  @default("")
+  build      String  @default("")
+  /// A line added to the end of every listing.
+  footer     String  @default("")
+}
+
+// Tables used by Better Auth for the sign-in, same shape as `npx auth generate` creates.
+
+model User {
+  id            String    @id
+  name          String
+  email         String
+  emailVerified Boolean   @default(false)
+  image         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  sessions      Session[]
+  accounts      Account[]
+  items         Item[]
+  settings      Settings?
+
+  @@unique([email])
+  @@map("user")
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([token])
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}

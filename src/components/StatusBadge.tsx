@@ -1,0 +1,24 @@
+'use client';
+
+import type { ItemStatus } from '@/generated/prisma/enums';
+import { useI18n } from '@/i18n/client';
+import { STATUS_TONES, type StatusTone } from '@/lib/catalog';
+
+const TONES: Record<StatusTone, string> = {
+  amber: 'bg-amber-soft text-amber',
+  green: 'bg-primary-soft text-primary',
+  blue: 'bg-blue-soft text-blue',
+  gray: 'bg-sunken text-muted',
+};
+
+export default function StatusBadge({ status }: { status: ItemStatus }) {
+  const { m } = useI18n();
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.78rem] font-bold whitespace-nowrap ${TONES[STATUS_TONES[status]]}`}
+    >
+      <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+      {m.statuses[status]}
+    </span>
+  );
+}

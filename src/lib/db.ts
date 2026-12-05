@@ -1,8 +1,7 @@
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@/generated/prisma/client';
 
-// Next.js reloads modules on every change in development. Keeping the client on globalThis
-// stops each reload from opening a new pool of database connections.
+// Reused across dev hot reloads, so each reload doesn't open a new connection pool.
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
 function createClient() {

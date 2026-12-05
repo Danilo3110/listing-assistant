@@ -1,31 +1,30 @@
 /**
- * The processing side of the app. The AI agent runs it in a chat when the owner writes "obradi":
- * it downloads the items that wait for a listing, edits the photos and uploads the result.
- * The full workflow is in docs/PROCESSING.md.
+ * The AI agent's processing CLI; the workflow is in docs/PROCESSING.md.
  *
  *   npm run agent -- list [--status all]
  *   npm run agent -- pull [--status WAITING] [--id 12]
  *   npm run agent -- render work/127.0.0.1-5186/12-columbia-jakna
  *   npm run agent -- push work/127.0.0.1-5186/12-columbia-jakna [--no-photos]
+ *   npm run agent -- backup
  *
- * Reads AGENT_BASE_URL and AGENT_TOKEN from .env, or from the file given with --env
- * (for example .env.agent, which points at the deployed app).
+ * Reads AGENT_BASE_URL and AGENT_TOKEN from .env, or from --env (e.g. .env.agent for production).
  */
 import { existsSync } from 'node:fs';
-import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import sharp from 'sharp';
 import { z } from 'zod';
 import { listingSchema } from '../src/lib/agent';
+import { MAX_PHOTOS } from '../src/lib/catalog';
 import { slugify } from '../src/lib/format';
 import { keptArea } from '../src/lib/photo-edit';
 
-/** Long side of an edited listing photo. Plenty for the site, small enough to upload quickly. */
-const FINAL_SIDE = 2400;
+// Long sides in px.
+const FINAL_SIDE = 2000;
 const PREVIEW_SIDE = 1600;
 const THUMB_SIDE = 480;
-/** Vercel functions accept 4.5 MB per request: the photo, its thumbnail and the form around them. */
+/** Below Vercel's 4.5 MB request limit, leaving room for the thumbnail and form overhead. */
 const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
 
 const { values: options, positionals } = parseArgs({
@@ -41,13 +40,19 @@ const { values: options, positionals } = parseArgs({
 if (existsSync(options.env)) process.loadEnvFile(options.env);
 const BASE_URL = process.env.AGENT_BASE_URL ?? 'http://127.0.0.1:5186';
 const TOKEN = process.env.AGENT_TOKEN ?? '';
-/**
- * One folder per app, e.g. work/oglas-studio.vercel.app and work/127.0.0.1-5186. Item ids start
- * at 1 in every database, so the local and the deployed item 1 must not share a folder.
- */
-const WORK_DIR = path.resolve('work', new URL(BASE_URL).host.replace(/[^a-z0-9.-]/gi, '-'));
+// One folder per app: item ids restart at 1 in every database.
+const APP_FOLDER = new URL(BASE_URL).host.replace(/[^a-z0-9.-]/gi, '-');
+const WORK_DIR = path.resolve('work', APP_FOLDER);
+const BACKUP_DIR = path.resolve('backups', APP_FOLDER);
 
-// --- API -------------------------------------------------------------------------------------
+/** Server values become file names, so anything that could leave the folder stops the run. */
+function safe(value: string | number) {
+  const text = String(value);
+  if (!/^[\w-]+$/.test(text)) {
+    throw new Error(`Unexpected value from ${BASE_URL}: ${text.slice(0, 40)}`);
+  }
+  return text;
+}
 
 async function api(pathname: string, init: RequestInit = {}) {
   if (TOKEN.length < 32) throw new Error('AGENT_TOKEN is missing or shorter than 32 characters.');
@@ -64,7 +69,14 @@ async function api(pathname: string, init: RequestInit = {}) {
   return response;
 }
 
-type AgentPhoto = { id: string; position: number; width: number; height: number; url: string };
+type AgentPhoto = {
+  id: string;
+  position: number;
+  width: number;
+  height: number;
+  url: string;
+  freed: boolean;
+};
 type AgentItem = {
   id: number;
   name: string | null;
@@ -81,16 +93,14 @@ async function fetchItems(status: string) {
   return items;
 }
 
-// --- Folders ---------------------------------------------------------------------------------
-
-/** work/12-columbia-jakna. An existing folder of the item is reused even if the name changed. */
+/** Reuses the item's existing folder even if its name changed. */
 async function itemFolder(item: AgentItem) {
   await mkdir(WORK_DIR, { recursive: true });
   const existing = (await readdir(WORK_DIR)).find((name) => name.startsWith(`${item.id}-`));
-  return path.join(WORK_DIR, existing ?? `${item.id}-${slugify(item.name ?? '', 'stvar')}`);
+  return path.join(WORK_DIR, existing ?? `${safe(item.id)}-${slugify(item.name ?? '', 'stvar')}`);
 }
 
-const number = (position: number) => String(position).padStart(2, '0');
+const number = (position: number) => safe(position).padStart(2, '0');
 
 function extensionOf(contentType: string | null) {
   if (contentType?.includes('png')) return 'png';
@@ -102,8 +112,6 @@ async function filesIn(folder: string, pattern: RegExp) {
   if (!existsSync(folder)) return [];
   return (await readdir(folder)).filter((name) => pattern.test(name)).sort();
 }
-
-// --- Commands --------------------------------------------------------------------------------
 
 async function list() {
   const items = await fetchItems(options.status ?? 'all');
@@ -121,12 +129,9 @@ async function list() {
   }
 }
 
-/**
- * Downloads each item: item.json with everything the owner entered, the original photos in their
- * order (original/01.jpg …) and smaller copies to look at (preview/01.jpg …).
- */
+/** Writes item.json, original/NN.* and smaller preview/NN.jpg copies for each item. */
 async function pull() {
-  // One item by id is pulled whatever its status, for example to process it again.
+  // --id pulls the item whatever its status, e.g. to reprocess it.
   let items = await fetchItems(options.status ?? (options.id ? 'all' : 'WAITING'));
   if (options.id) items = items.filter((item) => String(item.id) === options.id);
   if (items.length === 0) return console.log('Nothing to process.');
@@ -144,6 +149,12 @@ async function pull() {
     }
 
     for (const photo of item.photos) {
+      if (photo.freed) {
+        console.warn(
+          `#${item.id}: photo ${photo.position} has only its thumbnail left (see backups/).`,
+        );
+        continue;
+      }
       const response = await api(new URL(photo.url).pathname);
       const bytes = Buffer.from(await response.arrayBuffer());
       const name = `${number(photo.position)}.${extensionOf(response.headers.get('content-type'))}`;
@@ -164,15 +175,15 @@ async function pull() {
 
 const fraction = z.number().min(0).max(0.45);
 
-/** One listing photo, in the order they should appear. The first is the cover. */
+/** One listing photo; array order is listing order and the first is the cover. */
 const photoEditSchema = z.object({
   /** Number of an original (1 = original/01.*), or a file path inside the item folder. */
   source: z.union([z.int().min(1), z.string().min(1)]),
-  /** Quarter turns clockwise, for a photo saved sideways. */
+  /** Clockwise, for a photo saved sideways. */
   turn: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]).optional(),
-  /** Straightening in degrees, clockwise. Corners that would show background are cut off. */
+  /** Straightening, degrees clockwise; empty corners are cropped away. */
   rotate: z.number().min(-10).max(10).optional(),
-  /** Share of the width or height cut from each side, after straightening. */
+  /** Fraction of the width or height cut from each side, after straightening. */
   crop: z
     .object({ left: fraction, top: fraction, right: fraction, bottom: fraction })
     .partial()
@@ -182,7 +193,7 @@ const photoEditSchema = z.object({
   saturation: z.number().min(0).max(1.6).optional(),
   sharpen: z.boolean().optional(),
 });
-const editsSchema = z.object({ photos: z.array(photoEditSchema).min(1).max(12) });
+const editsSchema = z.object({ photos: z.array(photoEditSchema).min(1).max(MAX_PHOTOS) });
 type PhotoEdit = z.infer<typeof photoEditSchema>;
 
 async function sourcePath(folder: string, source: PhotoEdit['source']) {
@@ -201,7 +212,7 @@ async function sourcePath(folder: string, source: PhotoEdit['source']) {
 }
 
 async function renderPhoto(input: string, edit: PhotoEdit) {
-  // Orientation, quarter turns and straightening happen first, on uncompressed pixels.
+  // Rotate on raw pixels, so the photo is compressed only once at the end.
   const metadata = await sharp(input).metadata();
   const sideways = (metadata.orientation ?? 1) >= 5;
   let width = sideways ? metadata.height : metadata.width;
@@ -222,7 +233,6 @@ async function renderPhoto(input: string, edit: PhotoEdit) {
     channels: turned.info.channels,
   };
 
-  // The straightened area without empty corners, then the crop asked for.
   const area = keptArea(raw, { width, height }, angle, edit.crop);
 
   const contrast = edit.contrast ?? 1;
@@ -232,13 +242,12 @@ async function renderPhoto(input: string, edit: PhotoEdit) {
     .linear(contrast, 128 * (1 - contrast));
   if (edit.sharpen) image = image.sharpen({ sigma: 0.6 });
 
-  // Metadata (EXIF with location, the phone model …) is not copied to the output.
+  // sharp drops metadata (EXIF location, phone model) unless told to keep it.
   const pixels = await image.png({ compressionLevel: 0 }).toBuffer();
   for (const [side, quality] of [
-    [FINAL_SIDE, 90],
-    [FINAL_SIDE, 84],
-    [2000, 84],
-    [1600, 82],
+    [FINAL_SIDE, 86],
+    [FINAL_SIDE, 80],
+    [1600, 80],
   ] as const) {
     const photo = await sharp(pixels)
       .resize(side, side, { fit: 'inside', withoutEnlargement: true })
@@ -255,7 +264,7 @@ async function renderPhoto(input: string, edit: PhotoEdit) {
   throw new Error(`${input} is still larger than ${MAX_UPLOAD_BYTES} bytes after resizing.`);
 }
 
-/** Writes final/01.jpg … from edits.json, with a thumbnail next to each one. */
+/** Renders edits.json into final/NN.jpg, each with an NN-thumb.jpg. */
 async function render(folderArgument: string | undefined) {
   const folder = await folderFrom(folderArgument);
   const edits = editsSchema.parse(
@@ -285,29 +294,135 @@ async function push(folderArgument: string | undefined) {
   );
 
   if (!options['no-photos']) {
-    const photos = await filesIn(path.join(folder, 'final'), /^\d+\.jpg$/);
-    if (photos.length === 0)
+    const names = await filesIn(path.join(folder, 'final'), /^\d+\.jpg$/);
+    if (names.length === 0)
       throw new Error('No final photos: run render first, or pass --no-photos.');
+    const edits = editsSchema.parse(
+      JSON.parse(await readFile(path.join(folder, 'edits.json'), 'utf8')),
+    );
+    if (names.length !== edits.photos.length) {
+      throw new Error(
+        `final/ has ${names.length} photos and edits.json ${edits.photos.length}: render again.`,
+      );
+    }
+    // Every file is read before the old set is deleted, so a missing one can't leave it half gone.
+    const photos = await Promise.all(
+      names.map(async (name) => ({
+        name,
+        photo: await readFile(path.join(folder, 'final', name)),
+        thumb: await readFile(path.join(folder, 'final', name.replace('.jpg', '-thumb.jpg'))),
+      })),
+    );
 
     await api(`/api/agent/items/${item.id}/final-photos`, { method: 'DELETE' });
-    for (const name of photos) {
+    for (const [index, { name, photo, thumb }] of photos.entries()) {
       const form = new FormData();
-      const photo = await readFile(path.join(folder, 'final', name));
-      const thumb = await readFile(path.join(folder, 'final', name.replace('.jpg', '-thumb.jpg')));
       form.append('photo', new Blob([photo], { type: 'image/jpeg' }), name);
       form.append('thumb', new Blob([thumb], { type: 'image/jpeg' }), `thumb-${name}`);
-      await api(`/api/agent/items/${item.id}/final-photos`, { method: 'POST', body: form });
+      try {
+        await api(`/api/agent/items/${item.id}/final-photos`, { method: 'POST', body: form });
+      } catch (error) {
+        console.error(`Stopped at photo ${index + 1} of ${photos.length}: push again once fixed.`);
+        throw error;
+      }
     }
     console.log(`Uploaded ${photos.length} photos.`);
   }
 
-  // The listing goes last: it marks the item ready, so it never shows up half-finished.
-  await api(`/api/agent/items/${item.id}/listing`, {
+  // Listing last: it marks the item READY, so it never shows half-finished.
+  const pulled = typeof item.updatedAt === 'string' ? `?updatedAt=${item.updatedAt}` : '';
+  const response = await api(`/api/agent/items/${item.id}/listing${pulled}`, {
     method: 'PUT',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(listing),
   });
-  console.log(`#${item.id} is ready: ${listing.title}`);
+  const result = (await response.json()) as { outdated: boolean; updatedAt: string };
+  // A second push from this folder (e.g. --no-photos) mustn't count the first one as a change.
+  await writeFile(
+    path.join(folder, 'item.json'),
+    JSON.stringify({ ...item, updatedAt: result.updatedAt }, null, 2) + '\n',
+  );
+  if (result.outdated) {
+    console.warn(
+      `#${item.id} changed in the app after the pull: the listing is saved, but the item stays waiting. Pull and process it again.`,
+    );
+  } else {
+    console.log(`#${item.id} is ready: ${listing.title}`);
+  }
+}
+
+type BackupPhoto = {
+  id: string;
+  size: number;
+  thumbSize: number;
+  freedAt: string | null;
+  extension: string;
+  thumbExtension: string;
+};
+type BackupData = { items: { id: number; photos: BackupPhoto[] }[] };
+
+/** The file is there and complete. Size 0 means unknown: thumbnails saved before sizes were kept. */
+async function isSaved(file: string, size: number) {
+  if (!existsSync(file)) return false;
+  return size === 0 || (await stat(file)).size === size;
+}
+
+/** Writes next to the file and renames it, so an interrupted download never looks finished. */
+async function download(pathname: string, file: string) {
+  const response = await api(pathname);
+  await writeFile(`${file}.part`, Buffer.from(await response.arrayBuffer()));
+  await rename(`${file}.part`, file);
+}
+
+/**
+ * Saves data-<stamp>.json and photos/<item>/<photo>.* under backups/<app>/, skipping files already
+ * there. Saved photos are then marked, which lets "free space" delete their full size.
+ */
+async function backup() {
+  const data = (await (await api('/api/agent/backup')).json()) as BackupData;
+  const stamp = new Date().toISOString().slice(0, 16).replace(':', '-');
+  await mkdir(BACKUP_DIR, { recursive: true });
+  await writeFile(
+    path.join(BACKUP_DIR, `data-${stamp}.json`),
+    JSON.stringify(data, null, 2) + '\n',
+  );
+
+  const saved: string[] = [];
+  let fetched = 0;
+  for (const item of data.items) {
+    const folder = path.join(BACKUP_DIR, 'photos', safe(item.id));
+    await mkdir(folder, { recursive: true });
+    for (const photo of item.photos) {
+      const id = safe(photo.id);
+      const full = path.join(folder, `${id}.${safe(photo.extension)}`);
+      const thumb = path.join(folder, `${id}-thumb.${safe(photo.thumbExtension)}`);
+      if (!(await isSaved(thumb, photo.thumbSize))) {
+        await download(`/api/agent/photos/${id}?size=thumb`, thumb);
+        fetched++;
+      }
+      if (!photo.freedAt && !(await isSaved(full, photo.size))) {
+        await download(`/api/agent/photos/${id}`, full);
+        fetched++;
+      }
+      if (await isSaved(full, photo.size)) saved.push(id);
+    }
+  }
+
+  // Batches stay under the API's 5000-id limit.
+  let marked = 0;
+  for (let start = 0; start < saved.length; start += 1000) {
+    const response = await api('/api/agent/backup', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ photoIds: saved.slice(start, start + 1000) }),
+    });
+    marked += ((await response.json()) as { marked: number }).marked;
+  }
+
+  const photos = data.items.reduce((sum, item) => sum + item.photos.length, 0);
+  console.log(
+    `Backed up ${data.items.length} items and ${photos} photos to ${path.relative(process.cwd(), BACKUP_DIR)} (${fetched} new files, ${marked} newly marked).`,
+  );
 }
 
 async function folderFrom(argument: string | undefined) {
@@ -322,9 +437,13 @@ async function folderFrom(argument: string | undefined) {
   return folder;
 }
 
-// --- Entry -----------------------------------------------------------------------------------
-
-const commands: Record<string, (argument?: string) => Promise<void>> = { list, pull, render, push };
+const commands: Record<string, (argument?: string) => Promise<void>> = {
+  list,
+  pull,
+  render,
+  push,
+  backup,
+};
 const [command, argument] = positionals;
 
 if (command && command in commands) {
@@ -333,6 +452,8 @@ if (command && command in commands) {
     process.exitCode = 1;
   });
 } else if (process.argv[1]?.endsWith('agent.ts')) {
-  console.log('Usage: npm run agent -- <list | pull | render <folder> | push <folder>> [options]');
+  console.log(
+    'Usage: npm run agent -- <list | pull | render <folder> | push <folder> | backup> [options]',
+  );
   process.exitCode = command ? 1 : 0;
 }

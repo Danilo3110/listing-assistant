@@ -1,8 +1,7 @@
 import type { Category, ItemStatus } from '@/generated/prisma/enums';
 import { currentPrice, daysOnSale, firstPrice, type MarketEvent } from './market';
 
-// Sales analytics, worked out from each item's market events (see src/lib/market.ts). Pure, so
-// it's tested without a database.
+// Sales analytics from market events. Pure, so it's tested without a database.
 
 export type AnalyticsItem = {
   id: number;
@@ -44,7 +43,7 @@ function median(values: number[]) {
   return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 }
 
-/** How much lower the sale price was than the first asking price: 0.15 is 15% off. */
+/** Fraction off the first asking price: 0.15 is 15% off. */
 function discount(sale: Sale) {
   if (sale.price === null || !sale.first) return null;
   return Math.max(0, (sale.first - sale.price) / sale.first);
@@ -60,7 +59,7 @@ export function lastMonths(today: Date, count = MONTHS) {
   });
 }
 
-/** Round steps (1, 2, 2.5, 5 × 10ⁿ) from 0 past the largest value, about four of them. */
+/** About four round ticks (1, 2, 2.5, 5 × 10ⁿ) from 0 up to at least `max`. */
 export function niceTicks(max: number) {
   if (max <= 0) return [0];
   const rough = max / 4;

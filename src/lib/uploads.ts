@@ -3,18 +3,12 @@ import { imageInfo } from './image-info';
 import { MAX_PHOTO_BYTES, MAX_THUMB_BYTES, PhotoError } from './photos';
 import { getStorage, readStart } from './storage';
 
-// The owner's photos are uploaded while the form is still being filled in, before the item exists:
-// each one as a full-size file and a thumbnail under uploads/, with a random name. Saving the item
-// checks them and registers them as its photos, so the save itself is one small request. Files
-// stay where they were uploaded: keys are internal and never change.
-//
-// In production the browser uploads straight to Vercel Blob with a token from
-// /api/uploads/token, because a function accepts at most 4.5 MB per request. In development both
-// files go to /api/uploads, which stores them in the local folder.
+// Photos are staged under uploads/ before the item exists; saving only checks and registers them.
+// Production uploads go straight to Vercel Blob (token from /api/uploads/token), since a function
+// accepts at most 4.5 MB per request. Development goes through /api/uploads to the local folder.
 
 export const UPLOAD_PREFIX = 'uploads/';
 
-/** A pair of uploaded files: the photo and its thumbnail. */
 export type StagedPhoto = { full: string; thumb: string };
 
 const KEY = /^uploads\/([a-f0-9]{32})-(full|thumb)\.(jpg|png|webp)$/;
@@ -22,10 +16,9 @@ const KEY = /^uploads\/([a-f0-9]{32})-(full|thumb)\.(jpg|png|webp)$/;
 /** Enough of the file to find the image size, even after a large EXIF block. */
 const HEADER_BYTES = 512 * 1024;
 
-/** Uploads that were never saved (the owner left the form) are deleted after a day. */
+/** Unsaved uploads older than this are deleted. */
 const STALE_MS = 24 * 60 * 60 * 1000;
 
-/** uploads/<32 hex>-full.jpg (or .png, .webp) for a photo, ...-thumb.jpg for its thumbnail. */
 export function isStagedKey(pathname: string, part: 'full' | 'thumb') {
   return KEY.exec(pathname)?.[2] === part;
 }
@@ -40,7 +33,6 @@ export function isStagedPair(value: unknown): value is StagedPhoto {
   return fullMatch?.[2] === 'full' && thumbMatch?.[2] === 'thumb' && fullMatch[1] === thumbMatch[1];
 }
 
-/** Checks that a stored file exists, is an image and isn't too large. */
 async function inspect(pathname: string, maxBytes: number) {
   const storage = getStorage();
   const [header, size] = await Promise.all([
@@ -54,15 +46,12 @@ async function inspect(pathname: string, maxBytes: number) {
   return { info, size };
 }
 
-/**
- * Checks uploaded photos before they become an item's photos and returns what the Photo rows
- * need, in the same order. Throws a PhotoError when one is missing or isn't an image.
- */
+/** Validates staged uploads and returns their Photo row data, in order. Throws PhotoError. */
 export async function inspectUploads(uploads: unknown[]) {
   if (!uploads.every(isStagedPair)) throw new PhotoError('badKey');
   return Promise.all(
     uploads.map(async ({ full, thumb }) => {
-      const [photo] = await Promise.all([
+      const [photo, small] = await Promise.all([
         inspect(full, MAX_PHOTO_BYTES),
         inspect(thumb, MAX_THUMB_BYTES),
       ]);
@@ -72,12 +61,13 @@ export async function inspectUploads(uploads: unknown[]) {
         width: photo.info.width,
         height: photo.info.height,
         size: photo.size,
+        thumbSize: small.size,
       };
     }),
   );
 }
 
-/** Uploads that aren't any item's photo. Saved photos are never deleted from here. */
+/** Leaves out keys already registered as photos, so saved files are never deleted. */
 async function unregistered(pathnames: string[]) {
   if (pathnames.length === 0) return [];
   const saved = await db.photo.findMany({
@@ -94,7 +84,6 @@ export async function discardUploads(pathnames: string[]) {
   await getStorage().remove(await unregistered(keys));
 }
 
-/** Deletes uploads older than a day that were never saved, e.g. when the form was left open. */
 export async function removeStaleUploads(now = Date.now()) {
   const storage = getStorage();
   const old = (await storage.list(UPLOAD_PREFIX))

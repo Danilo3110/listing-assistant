@@ -8,8 +8,7 @@ type Props = {
   priority?: boolean;
 };
 
-// Photos are private and served by /api/photos/[id] with the owner's session cookie, so they
-// can't go through the next/image optimizer, which fetches images without cookies.
+// Plain <img>, not next/image: photos need the session cookie, which the optimizer doesn't send.
 export default function PhotoImg({
   id,
   alt,

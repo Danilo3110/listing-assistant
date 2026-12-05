@@ -1,7 +1,7 @@
 import { parsePrice } from './item';
 
-// The listing text the owner writes or edits in the app. Checked in the browser and again in the
-// Server Action. Listings from the processing script are checked by listingSchema in agent.ts.
+// Owner-written listings, checked in the browser and again in the Server Action. Agent listings
+// are checked by listingSchema (agent.ts).
 
 export type ListingFormValues = {
   title: string;

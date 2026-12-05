@@ -1,12 +1,11 @@
 import { randomBytes } from 'node:crypto';
 import { EXTENSIONS } from '@/lib/image-info';
-import { MAX_PHOTO_BYTES, MAX_THUMB_BYTES, PhotoError, readImage } from '@/lib/photos';
+import { ensureRoom, MAX_PHOTO_BYTES, MAX_THUMB_BYTES, PhotoError, readImage } from '@/lib/photos';
 import { getUser } from '@/lib/session';
 import { getStorage, usesBlob } from '@/lib/storage';
 import { discardUploads, UPLOAD_PREFIX } from '@/lib/uploads';
 
-// Uploads a photo before its item is saved (see src/lib/uploads.ts). This route is how it works
-// in development. In production the browser uploads straight to Vercel Blob instead.
+// Development only: in production the browser uploads straight to Vercel Blob.
 export async function POST(request: Request) {
   const user = await getUser();
   if (!user) return Response.json({ error: 'badKey' }, { status: 401 });
@@ -15,7 +14,9 @@ export async function POST(request: Request) {
   if (user.role === 'demo') return Response.json({ error: 'demo' }, { status: 403 });
 
   try {
-    const form = await request.formData();
+    await ensureRoom();
+    // Anything that isn't multipart reads as empty, so it fails as a missing photo.
+    const form = await request.formData().catch(() => new FormData());
     const [photo, thumb] = await Promise.all([
       readImage(form.get('full'), MAX_PHOTO_BYTES),
       readImage(form.get('thumb'), MAX_THUMB_BYTES),
@@ -37,7 +38,7 @@ export async function POST(request: Request) {
   }
 }
 
-/** The owner removed photos from the form before saving: { "keys": ["uploads/…", …] }. */
+/** Photos removed from the form before saving: { "keys": ["uploads/…"] }. */
 export async function DELETE(request: Request) {
   const user = await getUser();
   if (!user) return Response.json({ error: 'badKey' }, { status: 401 });

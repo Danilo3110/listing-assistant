@@ -1,19 +1,17 @@
-// The interface speaks Serbian and English. Listings themselves are always written in Serbian,
-// because that's what buyers on KupujemProdajem read.
+// Only the interface is localized: listings are always Serbian, for KupujemProdajem buyers.
 
 export const LOCALES = ['sr', 'en'] as const;
 export type Locale = (typeof LOCALES)[number];
 export const DEFAULT_LOCALE: Locale = 'sr';
 export const LOCALE_COOKIE = 'locale';
 
-/** Locale tags for Intl: Serbian in Latin script, and English with day-month dates. */
+/** Latin-script Serbian, and en-GB for day-month dates. */
 export const INTL_LOCALES: Record<Locale, string> = { sr: 'sr-Latn-RS', en: 'en-GB' };
 
 export function isLocale(value: unknown): value is Locale {
   return LOCALES.includes(value as Locale);
 }
 
-/** Picks a supported language from an Accept-Language header, e.g. "en-US,en;q=0.9,sr;q=0.8". */
 export function localeFromHeader(header: string | null): Locale {
   if (!header) return DEFAULT_LOCALE;
   const ranked = header

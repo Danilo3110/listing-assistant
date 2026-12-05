@@ -1,6 +1,5 @@
-// The logo: a white price tag with an orange hole on the brand green. One drawing on a 512 × 512
-// square, used by the header (components/LogoMark.tsx) and by scripts/app-icons.ts, which makes
-// the favicon and the home-screen icons from it. The colours stay the same in dark mode.
+// One 512 × 512 drawing shared by components/LogoMark.tsx and scripts/app-icons.ts (favicon and
+// home-screen icons). The colours stay the same in dark mode.
 
 export const LOGO_SIZE = 512;
 
@@ -10,9 +9,9 @@ export const LOGO_COLORS = {
   hole: '#c85a24',
 } as const;
 
-/** Moves the tilted tag to the middle of the square and tilts it. */
+/** Tilts the tag and recentres it. */
 export const LOGO_TRANSFORM = 'translate(36 -40) rotate(45 256 262)';
-/** The tag, point up before the tilt. Drawn with a thick round stroke to soften the corners. */
+/** The tag, point up before the tilt; a thick round stroke softens its corners. */
 export const LOGO_TAG = 'M168 210 L256 122 L344 210 V404 Q344 424 324 424 H188 Q168 424 168 404 Z';
 export const LOGO_TAG_STROKE = 28;
 export const LOGO_HOLE = { cx: 256, cy: 214, r: 30 } as const;
@@ -24,8 +23,8 @@ export const LOGO_LINE_WIDTH = 22;
 export const LOGO_RADIUS = 114;
 
 /**
- * The logo as an SVG document. `radius` rounds the square (0 for icons the system rounds itself),
- * `scale` shrinks the tag inside it (maskable icons need the drawing within the middle 80%).
+ * `radius` rounds the square (0 when the system rounds the icon); `scale` shrinks the tag
+ * (maskable icons need it within the middle 80%).
  */
 export function logoSvg({ radius = 0, scale = 1 }: { radius?: number; scale?: number } = {}) {
   const half = LOGO_SIZE / 2;

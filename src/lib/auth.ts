@@ -1,34 +1,36 @@
 import { betterAuth } from 'better-auth';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
 import { nextCookies } from 'better-auth/next-js';
+import { twoFactor } from 'better-auth/plugins';
 import { db } from './db';
 import { lanAddresses } from './lan';
-import { SITE_URL } from './site';
+import { SITE_NAME, SITE_URL } from './site';
 
-// In development the app is also opened from a phone, through this computer's local address.
+// Development: trust this machine's LAN addresses too, so a phone on the same Wi-Fi can sign in.
 const devOrigins =
   process.env.NODE_ENV === 'development'
     ? ['localhost', ...lanAddresses()].map((host) => `http://${host}:5186`)
     : [];
 
 export const auth = betterAuth({
-  // Same address as the app, so on Vercel BETTER_AUTH_URL doesn't have to be set by hand.
+  // Falls back to SITE_URL, so BETTER_AUTH_URL needn't be set on Vercel.
   baseURL: process.env.BETTER_AUTH_URL ?? SITE_URL,
   trustedOrigins: devOrigins,
   database: prismaAdapter(db, { provider: 'postgresql' }),
   emailAndPassword: {
     enabled: true,
-    // The owner's account comes from `npm run db:seed`, everyone else's from an invitation link
-    // (src/lib/invites.ts). There is no open sign-up.
+    // No open sign-up: the owner comes from the seed, everyone else from an invite (invites.ts).
     disableSignUp: true,
   },
   user: {
-    // On the session's user, so pages know who may invite people and who has the demo account.
-    // input: false keeps it out of anything a browser sends.
+    // Exposed on the session user. input: false stops clients from setting it.
     additionalFields: {
       role: { type: 'string', defaultValue: 'user', input: false },
     },
   },
-  // Lets Server Actions set the session cookie (sign in, sign out).
-  plugins: [nextCookies()],
+  plugins: [
+    twoFactor({ issuer: SITE_NAME }),
+    // Lets Server Actions set cookies. Must stay last.
+    nextCookies(),
+  ],
 });

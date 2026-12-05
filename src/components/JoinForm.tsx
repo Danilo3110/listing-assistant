@@ -10,6 +10,7 @@ import {
   type JoinState,
   type ResetState,
 } from '@/lib/invite-actions';
+import PasswordInput from './PasswordInput';
 import { card, fieldError, hint, input, label, primaryButton } from './styles';
 
 type Props = { mode: 'join'; token: string } | { mode: 'reset'; token: string; email: string };
@@ -36,30 +37,33 @@ export default function JoinForm(props: Props) {
   const field = (
     name: keyof JoinErrors,
     title: string,
-    attributes: React.InputHTMLAttributes<HTMLInputElement>,
+    { type, ...attributes }: React.InputHTMLAttributes<HTMLInputElement>,
     help?: string,
-  ) => (
-    <div>
-      <label htmlFor={`join-${name}`} className={label}>
-        {title}
-      </label>
-      <input
-        id={`join-${name}`}
-        name={name}
-        required
-        aria-invalid={errors[name] ? true : undefined}
-        aria-describedby={errors[name] ? `join-${name}-error` : undefined}
-        className={input}
-        {...attributes}
-      />
-      {help && <p className={hint}>{help}</p>}
-      {errors[name] && (
-        <p id={`join-${name}-error`} className={fieldError}>
-          {text.errors[errors[name]]}
-        </p>
-      )}
-    </div>
-  );
+  ) => {
+    const props = {
+      id: `join-${name}`,
+      name,
+      required: true,
+      'aria-invalid': errors[name] ? true : undefined,
+      'aria-describedby': errors[name] ? `join-${name}-error` : undefined,
+      className: input,
+      ...attributes,
+    };
+    return (
+      <div>
+        <label htmlFor={props.id} className={label}>
+          {title}
+        </label>
+        {type === 'password' ? <PasswordInput {...props} /> : <input type={type} {...props} />}
+        {help && <p className={hint}>{help}</p>}
+        {errors[name] && (
+          <p id={`join-${name}-error`} className={fieldError}>
+            {text.errors[errors[name]]}
+          </p>
+        )}
+      </div>
+    );
+  };
 
   return (
     <form

@@ -5,22 +5,38 @@ import type { Plural } from './types';
 
 type Values = Record<string, string | number>;
 
-/**
- * Everything a component needs to show text: the messages of one language and helpers that
- * fill in values and format numbers the way that language writes them.
- * Used on the server (getI18n) and in Client Components (useI18n) alike.
- */
+/** Messages plus locale-aware formatters, shared by getI18n (server) and useI18n (client). */
 export function createTranslator(locale: Locale, messages: Messages) {
   const intl = INTL_LOCALES[locale];
   const whole = new Intl.NumberFormat(intl, { maximumFractionDigits: 0 });
   const decimal = new Intl.NumberFormat(intl, { maximumFractionDigits: 1 });
   const rules = new Intl.PluralRules(intl);
-  // Days are shown as they are in Serbia, where the owner is.
+  // Dates show in Serbian time, where the owner is.
+  const zone = { timeZone: 'Europe/Belgrade' } as const;
   const day = new Intl.DateTimeFormat(intl, {
     day: 'numeric',
     month: 'long',
     year: 'numeric',
-    timeZone: 'Europe/Belgrade',
+    ...zone,
+  });
+  const weekday = new Intl.DateTimeFormat(intl, {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    ...zone,
+  });
+  const shortDay = new Intl.DateTimeFormat(intl, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    ...zone,
+  });
+  const time = new Intl.DateTimeFormat(intl, {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    ...zone,
   });
   const shortMonth = new Intl.DateTimeFormat(intl, { month: 'short', timeZone: 'UTC' });
   const longMonth = new Intl.DateTimeFormat(intl, {
@@ -51,7 +67,7 @@ export function createTranslator(locale: Locale, messages: Messages) {
       return format(template, { count: whole.format(count), ...values });
     },
 
-    /** Like format, but the values can be elements: "write {command}" with a <strong> inside. */
+    /** Like format, but values may be React elements. */
     rich(template: string, values: Record<string, ReactNode>) {
       return template.split(/(\{\w+\})/).map((part, index) => {
         const key = /^\{(\w+)\}$/.exec(part)?.[1];
@@ -69,12 +85,25 @@ export function createTranslator(locale: Locale, messages: Messages) {
       return decimal.format(value);
     },
 
-    /** "5. decembar 2026." in Serbian, "5 December 2026" in English. */
-    date(value: Date) {
-      return day.format(value);
+    date(value: Date, { withWeekday = false } = {}) {
+      return (withWeekday ? weekday : day).format(value);
     },
 
-    /** A month of a chart, from "2026-12": "dec" in Serbian, "Dec" in English. */
+    shortDate(value: Date) {
+      return shortDay.format(value);
+    },
+
+    dateTime(value: Date, { long = false } = {}) {
+      const date = long ? weekday.format(value) : shortDay.format(value);
+      return format(messages.common.dateTime, { date, time: time.format(value) });
+    },
+
+    /** 412_300_000 -> "412 MB", 1_000_000_000 -> "1 GB". */
+    bytes(value: number) {
+      return value >= 1e9 ? `${decimal.format(value / 1e9)} GB` : `${whole.format(value / 1e6)} MB`;
+    },
+
+    /** "2026-12" -> "dec" in Serbian, "Dec" in English. */
     month(value: string) {
       return shortMonth.format(new Date(`${value}-01T00:00:00Z`));
     },
@@ -84,7 +113,7 @@ export function createTranslator(locale: Locale, messages: Messages) {
       return longMonth.format(new Date(`${value}-01T00:00:00Z`));
     },
 
-    /** Axis ticks: 12500 -> "12,5 hilj." in Serbian, "12.5K" in English. */
+    /** 12500 -> "12,5 hilj." in Serbian, "12.5K" in English. */
     compact(value: number) {
       return value < 10_000 ? whole.format(value) : compact.format(value);
     },

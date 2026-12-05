@@ -17,7 +17,6 @@ function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-/** Links in the header on larger screens. */
 export function TopNav() {
   const pathname = usePathname();
   const { m } = useI18n();
@@ -38,7 +37,6 @@ export function TopNav() {
   );
 }
 
-/** A tab bar at the bottom of the screen on phones, where the thumb reaches it. */
 export function BottomNav() {
   const pathname = usePathname();
   const { m } = useI18n();

@@ -4,11 +4,8 @@ import { contentTypeOf } from '@/lib/photos';
 import { getUser } from '@/lib/session';
 import { getStorage } from '@/lib/storage';
 
-// Photos are private: only the owner of the item gets them.
-// - ?size=thumb: the small copy, streamed through the app.
-// - full size: a redirect to a signed link that works for a few minutes (Vercel Blob), so large
-//   originals never pass through a function. Locally the file is streamed.
-// - ?download=1: streamed with a file name, so the browser saves it.
+// Full size redirects to a short-lived signed Blob link so large originals skip the function;
+// thumbnails and ?download=1 stream through the app.
 export async function GET(request: Request, context: RouteContext<'/api/photos/[id]'>) {
   const user = await getUser();
   if (!user) return new Response('Unauthorized', { status: 401 });
@@ -21,6 +18,7 @@ export async function GET(request: Request, context: RouteContext<'/api/photos/[
       thumbPathname: true,
       kind: true,
       position: true,
+      freedAt: true,
       item: { select: { name: true, id: true } },
     },
   });
@@ -29,10 +27,12 @@ export async function GET(request: Request, context: RouteContext<'/api/photos/[
   const params = new URL(request.url).searchParams;
   const thumb = params.get('size') === 'thumb';
   const download = params.get('download') === '1';
-  const pathname = thumb ? photo.thumbPathname : photo.pathname;
+  // A freed photo has only its thumbnail left.
+  const small = thumb || photo.freedAt !== null;
+  const pathname = small ? photo.thumbPathname : photo.pathname;
   const storage = getStorage();
 
-  if (!thumb && !download) {
+  if (!small && !download) {
     const signed = await storage.signedUrl(pathname).catch(() => null);
     if (signed) {
       return new Response(null, {
@@ -47,7 +47,7 @@ export async function GET(request: Request, context: RouteContext<'/api/photos/[
 
   const headers = new Headers({
     'Content-Type': contentTypeOf(pathname),
-    // The file behind a photo id never changes, but it is personal: only the browser may keep it.
+    // Immutable per id, but personal: browser cache only.
     'Cache-Control': 'private, max-age=31536000, immutable',
   });
   if (file.size !== null) headers.set('Content-Length', String(file.size));

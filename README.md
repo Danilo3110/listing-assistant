@@ -18,7 +18,7 @@ Oglas Studio is a web app for selling second-hand clothes, shoes and bags on [Ku
 | -------- | --------------------------- |
 | Password | `probaj-demo`               |
 
-The demo account is shared by everyone who tries it. It holds eight sample items in every stage, from waiting for a listing to sold, with a few months of sales history behind the analytics. You can change anything: add and edit items, write listings, record sales. Uploading photos is turned off, and the account is put back as it was every night. The interface is in Serbian by default; switch to English in the top corner.
+The demo account is shared by everyone who tries it. It holds eight sample items in every stage, from waiting for a listing to sold, with a few months of sales history behind the analytics. You can change anything: edit the samples, add up to four items of your own, write listings, record sales. Uploading photos is turned off, and the account is put back as it was every night, so nothing you enter there is kept. The interface is in Serbian by default; switch to English in the top corner.
 
 ## How it works
 
@@ -49,7 +49,7 @@ The agent only processes the owner's items. Invited users, and the demo, write t
 ### Fast entry on a phone
 
 - Up to 15 photos per item, the most KP accepts, from the camera or the gallery, or dragged in on a computer.
-- Photos upload in the background, three at a time, while you fill in the rest of the form, so saving is instant. The browser makes a copy of at most 3000 px at JPEG quality 0.92 first: about half the size of a phone photo, still sharp enough to read every label, and without GPS or other metadata.
+- Photos upload in the background, three at a time, while you fill in the rest of the form, so saving is instant. The browser makes a copy of at most 2048 px at JPEG quality 0.88 first: a fraction of the size of a phone photo, still sharp enough to read every label, and without GPS or other metadata.
 - 18 kinds of items in five groups: jackets, vests, hoodies, sweaters, shirts and T-shirts; trousers, jeans and ski pants; sneakers, shoes and boots; backpacks and bags; caps, gloves and belts.
 - Measurement fields that match the kind of item, each with a hint on how to measure: chest, shoulders, length and sleeve for tops, waist and inseam for trousers, insole length for shoes, height, width, depth and volume for bags.
 - Brand, model, size and how it fits against the label, colour, material, condition, defects and free notes. Every field is optional except the kind of item: the brand can be read from the label, and the price comes from research.
@@ -73,6 +73,13 @@ The agent only processes the owner's items. Invited users, and the demo, write t
 - Where it's listed – KP, Facebook, Instagram or elsewhere – each with a link to the ad.
 - Days on sale, counted without the days the ad was paused or taken down.
 - A history of every step, and undo for the last one.
+- Dates everywhere: each card says when the item was added and since when it's on sale, paused, taken down or sold; the item page adds the day and time of the last change and of the written listing.
+
+### Storage and backups
+
+- Settings shows how much of the free Blob plan is used: stored bytes and this month's uploads. Just before either limit the app stops taking new photos, because Vercel locks the whole store once a free limit is passed and every photo would stop loading.
+- `npm run agent -- backup` saves everything on the owner's computer: one JSON file with the items, listings, sales and settings, and every photo with its thumbnail. It downloads only what isn't there yet, so running it again is quick.
+- Photos are deleted only when you delete the item, or when you press "Delete large photos of sold items" in Settings. That button takes only photos the backup has already saved, and keeps the thumbnails, so sold items still show in the list and the analytics.
 
 ### Analytics
 
@@ -87,6 +94,7 @@ The agent only processes the owner's items. Invited users, and the demo, write t
 - Invite-only: the owner creates an invitation link, valid for 7 days and usable once, and sends it however they like. There's no public sign-up and no email service.
 - Forgotten password: the owner creates a new-password link for that account, valid for 24 hours and usable once. Setting the new password signs the account out everywhere.
 - Every account sees only its own items, photos, listings and analytics.
+- Two-step sign-in for any account except the demo: a code from an authenticator app (Microsoft or Google Authenticator, 1Password …), ten one-time backup codes, and "don't ask again on this device for 30 days".
 - A public demo account, reset every night, that can't store files.
 
 ### Everywhere
@@ -100,8 +108,9 @@ The agent only processes the owner's items. Invited users, and the demo, write t
 - **Your items are yours.** Every page, Server Action and route handler looks items up by id **and** owner, because Server Actions are public POST endpoints. Another account can't read or change your items, even by guessing ids.
 - **Photos are private.** They sit in a private Vercel Blob store. Opening one checks that it belongs to you and then redirects to a signed link that expires after 15 minutes.
 - **No open sign-up.** Better Auth's own endpoints are closed except reading and ending the session: signing in, joining with an invitation and setting a new password go through Server Actions with their own checks. Invitation and new-password tokens are 32 random bytes, and only their SHA-256 is stored, so a database leak doesn't reveal working links. Each link is claimed in one atomic update, so it can't be used twice at the same time.
+- **Password guessing is slowed down.** Five wrong passwords for one account from one address, twenty from one address, or fifty for one account from anywhere stop sign-in for 15 minutes. The failures are counted in the database, because Server Actions call Better Auth directly, past its built-in rate limiter. With two-step sign-in on, ten wrong codes lock the account for 15 minutes.
 - **The agent API** accepts only a bearer token compared in constant time, and only ever sees the owner's items.
-- **The demo account** has a public password, so it can't upload photos, can't create links, can't reach other accounts, and its samples are rebuilt every night.
+- **The demo account** has a public password, so it can't upload photos, can't create links, can't turn on two-step sign-in, can't reach other accounts, can add at most four items, and its samples are rebuilt every night.
 - **No secrets in the repository.** The code is public; the data and every key live only in the hosting project's environment variables and a local, git-ignored `.env`.
 
 ## Tech stack
@@ -112,7 +121,7 @@ The agent only processes the owner's items. Invited users, and the demo, write t
 | UI        | React 19, Tailwind CSS 4, lucide-react                                          |
 | Data      | PostgreSQL, Prisma 7 with the `pg` driver adapter, Zod 4                        |
 | Files     | Vercel Blob (private access, direct uploads from the browser, signed links)     |
-| Auth      | Better Auth (email and password, sign-up turned off, invitations in the app)    |
+| Auth      | Better Auth (email and password, authenticator codes, invitations in the app)   |
 | Photos    | Canvas in the browser, sharp in the processing script, fflate for zip downloads |
 | Language  | TypeScript in strict mode                                                       |
 | Testing   | Vitest, GitHub Actions                                                          |
@@ -123,9 +132,9 @@ The agent only processes the owner's items. Invited users, and the demo, write t
 
 ### Photos
 
-Each photo is prepared in the browser as soon as it's picked: a copy of at most 3000 px and a 480 px thumbnail. Both are uploaded right away under `uploads/` with a random 128-bit name, at most three photos at a time. In production the browser uploads straight to Vercel Blob with a short-lived token from `/api/uploads/token`, because a function accepts at most 4.5 MB per request; in development the files go to `/api/uploads` and a local `.data` folder through the same `PhotoStorage` interface, so the app runs without any cloud account.
+Each photo is prepared in the browser as soon as it's picked: a copy of at most 2048 px and a 480 px thumbnail. Both are uploaded right away under `uploads/` with a random 128-bit name, at most three photos at a time. In production the browser uploads straight to Vercel Blob with a short-lived token from `/api/uploads/token`, because a function accepts at most 4.5 MB per request; in development the files go to `/api/uploads` and a local `.data` folder through the same `PhotoStorage` interface, so the app runs without any cloud account.
 
-Saving the item sends only the keys. The server checks that each key is a valid upload pair, reads the first bytes of the stored file to confirm it's really a JPEG, PNG or WebP and to get its size, and registers it as the item's photo. Uploads that were never saved are deleted after a day.
+Saving the item sends only the keys. The server checks that each key is a valid upload pair, reads the first bytes of the stored file to confirm it's really a JPEG, PNG or WebP and to get its size, and registers it as the item's photo. Uploads that were never saved are deleted after a day. Before handing out an upload token, the server adds up the stored photos and this month's uploads from the database and refuses at 95 % of the free plan's limits.
 
 ### Sales history as events
 
@@ -145,7 +154,9 @@ The demo account is rebuilt on its first visit of a new day: a conditional updat
 
 ```
 GET    /api/agent/items?status=WAITING          the owner's items with Serbian labels, KP values, settings and photo links
-GET    /api/agent/photos/[id]                   an original photo
+GET    /api/agent/photos/[id]                   an original photo (?size=thumb for its thumbnail)
+GET    /api/agent/backup                        settings and every item with its listing, sales and photo list
+POST   /api/agent/backup                        marks photos as saved on the owner's computer
 DELETE /api/agent/items/[id]/final-photos       clears the previous edited set
 POST   /api/agent/items/[id]/final-photos       one edited photo and its thumbnail
 PUT    /api/agent/items/[id]/listing            the listing (Zod-validated), a waiting item becomes READY
@@ -153,7 +164,7 @@ PUT    /api/agent/items/[id]/listing            the listing (Zod-validated), a w
 
 Every route compares the `Authorization: Bearer` header with `AGENT_TOKEN` in constant time (on SHA-256 digests, so the lengths don't leak either), and only finds items of the owner's account. The listing is saved last, so an item never shows up as ready with half its photos.
 
-The script (`scripts/agent.ts`) keeps one folder per item under `work/<app host>/`, so items of the local and the deployed app never mix. Photo edits are described in a small JSON file (order, quarter turns, straightening, crop, light) and rendered with sharp: straightening cuts the largest centred rectangle without empty corners, and the result is a 2400 px JPEG under 4 MB with all metadata removed.
+The script (`scripts/agent.ts`) keeps one folder per item under `work/<app host>/`, so items of the local and the deployed app never mix. Photo edits are described in a small JSON file (order, quarter turns, straightening, crop, light) and rendered with sharp: straightening cuts the largest centred rectangle without empty corners, and the result is a 2000 px JPEG under 4 MB with all metadata removed.
 
 ### Translations
 
@@ -217,7 +228,7 @@ src/
   app/
     page.tsx           landing page
     manifest.ts        web app manifest; icon.svg, favicon.ico and apple-icon.png sit next to it
-    login/             sign-in, with the demo button
+    login/             sign-in with the demo button, and the two-step code page
     join/, reset/      joining with an invitation, setting a new password
     (app)/             signed-in area: items list, item details with the sales panel, new and
                        edit forms, analytics, settings, users (owner only)
@@ -244,6 +255,10 @@ src/
     invites.ts         invitation and new-password tokens
     invite-actions.ts  Server Actions: create links, join, set a new password
     demo-reset.ts      the demo account's samples and nightly reset
+    sign-in-limit.ts   wrong-password counting
+    two-factor-actions.ts  Server Actions: turn two-step sign-in on and off
+    storage-usage.ts   Blob usage against the free plan's limits
+    free-space.ts      deletes backed-up large photos of sold items
     prepare-photo.ts   resizing and background uploads in the browser
     uploads.ts         checks and registration of uploaded photos
     photos.ts          photo checks and errors
@@ -256,7 +271,7 @@ src/
   **/*.test.ts         Vitest tests, next to the code they test
 ```
 
-Tests cover validation, the sales rules and analytics, invitation tokens, upload keys, the upload queue, price and size parsing, image type detection, the agent token, the photo geometry, the translator and the Server Actions (with a mocked database). GitHub Actions runs lint, type check, tests and a production build on every push.
+Tests cover validation, the sales rules and analytics, the sign-in limit, storage limits and freeing space, invitation tokens, upload keys, the upload queue, price and size parsing, image type detection, the agent token, the photo geometry, the translator and the Server Actions (with a mocked database). GitHub Actions runs lint, type check, tests and a production build on every push.
 
 ## License
 

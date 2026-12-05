@@ -22,6 +22,7 @@ npm run agent -- list [--status WAITING|READY|POSTED|PAUSED|REMOVED|SOLD|all]   
 npm run agent -- pull [--status WAITING] [--id 12]                # default: WAITING; --id pulls one item whatever its status
 npm run agent -- render work/oglas-studio.vercel.app/12-columbia-jakna   # edits.json -> final/*.jpg
 npm run agent -- push work/oglas-studio.vercel.app/12-columbia-jakna     # final photos, then listing.json
+npm run agent -- backup                                                  # data and photos to backups/<app>/
 ```
 
 `pull` writes one folder per item, under a folder for the app it came from (`work/` is git-ignored). Item ids start at 1 in every database, so the local item 1 and the deployed item 1 never share a folder, and `render` and `push` refuse a folder that belongs to another app than the one `--env` points at:
@@ -29,12 +30,14 @@ npm run agent -- push work/oglas-studio.vercel.app/12-columbia-jakna     # final
 ```
 work/oglas-studio.vercel.app/12-columbia-jakna/
   item.json        everything the owner entered, with Serbian labels and the KP field values
-  original/01.jpg  the photos as uploaded (up to 15, at most 3000 px), in the owner's order
+  original/01.jpg  the photos as uploaded (up to 15, at most 2048 px), in the owner's order
   preview/01.jpg   1600 px copies, to look at
   edits.json       written by the agent: photo order, crop, straightening, light
   listing.json     written by the agent: title, description, price and research
-  final/01.jpg     made by render: 2400 px JPEGs (max 4 MB) and 480 px thumbnails
+  final/01.jpg     made by render: 2000 px JPEGs (max 4 MB) and 480 px thumbnails
 ```
+
+`backup` writes `data-<date and time>.json` (settings, and every item with its listing, sales and photo list) and downloads every photo and thumbnail to `backups/<app>/photos/<item id>/` (git-ignored). Files already there are skipped, so it's quick to run again. Only after a photo is on disk does the app mark it as backed up: from then on the owner may press "Delete large photos of sold items" in Settings, which keeps the thumbnails. `pull` skips a photo whose large file was deleted that way and says so.
 
 ## The workflow
 

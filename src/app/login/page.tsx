@@ -1,7 +1,9 @@
 import type { Metadata } from 'next';
+import { redirect } from 'next/navigation';
 import AuthPage from '@/components/AuthPage';
 import LoginForm, { DemoSignIn } from '@/components/LoginForm';
 import { getI18n } from '@/i18n/server';
+import { getUser } from '@/lib/session';
 
 export async function generateMetadata(): Promise<Metadata> {
   const { m } = await getI18n();
@@ -9,6 +11,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function LoginPage({ searchParams }: PageProps<'/login'>) {
+  if (await getUser()) redirect('/items');
   const { reset } = await searchParams;
   return (
     <AuthPage>

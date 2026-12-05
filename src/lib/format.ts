@@ -1,5 +1,4 @@
-// Numbers and word forms are formatted by the translator (src/i18n/translator.ts), in the
-// interface language. File names are the same in every language.
+// Numbers and plurals are formatted by src/i18n/translator.ts; file names don't depend on language.
 
 const SERBIAN_LETTERS: Record<string, string> = { č: 'c', ć: 'c', š: 's', ž: 'z', đ: 'dj' };
 

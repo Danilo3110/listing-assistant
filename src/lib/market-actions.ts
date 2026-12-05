@@ -17,9 +17,6 @@ import {
 } from './market';
 import { requireUser } from './session';
 
-// Steps on the market: posted, price cuts, pauses, sold. Like every Server Action, each one checks
-// the session and that the item belongs to the signed-in user.
-
 export type MarketResult = { ok: true } | { ok: false; error: MarketErrorCode };
 
 const MAX_POSTINGS = 8;
@@ -41,7 +38,7 @@ async function marketItem(id: number) {
   return item;
 }
 
-/** The item's status and sale after its events changed. */
+/** Status and sale fields derived from the events. */
 function itemFields(
   item: { listingOutdated: boolean; listing: { price: number } | null },
   events: MarketEvent[],
@@ -58,7 +55,6 @@ function refresh() {
   revalidatePath('/analytics');
 }
 
-/** Records a step with the day the owner gave (today by default) and moves the status along. */
 export async function recordEvent(itemId: number, input: EventInput): Promise<MarketResult> {
   const item = await marketItem(itemId);
   const { data, error } = checkEvent(input, {
@@ -93,7 +89,7 @@ export async function undoLastEvent(itemId: number): Promise<MarketResult> {
 
   await db.$transaction([
     db.itemEvent.delete({ where: { id: last.id } }),
-    // Not posted after all: the places it was "posted" on go too.
+    // Never posted after all: drop its postings too.
     ...(events.length === 0 ? [db.posting.deleteMany({ where: { itemId } })] : []),
     db.item.update({ where: { id: itemId }, data: itemFields(item, events) }),
   ]);
@@ -101,7 +97,7 @@ export async function undoLastEvent(itemId: number): Promise<MarketResult> {
   return { ok: true };
 }
 
-/** A written listing that isn't posted yet goes back to the queue, to be processed again. */
+/** Sends a READY listing back to the agent's queue. */
 export async function reprocess(itemId: number): Promise<MarketResult> {
   const item = await marketItem(itemId);
   if (item.status !== 'READY') return { ok: false, error: 'unknown' };
@@ -110,7 +106,7 @@ export async function reprocess(itemId: number): Promise<MarketResult> {
   return { ok: true };
 }
 
-/** Adds a place the item is advertised on, or changes the link of one (with `id`). */
+/** Adds a posting, or updates the URL of posting `id`. */
 export async function savePosting(
   itemId: number,
   input: { id?: number; platform: string; url: string },

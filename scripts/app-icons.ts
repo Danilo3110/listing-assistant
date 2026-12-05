@@ -1,13 +1,7 @@
 /**
- * Makes the favicon and the home-screen icons from the logo in src/lib/logo.ts. Run it after
- * changing the logo; the files are committed.
- *
- *   npx tsx scripts/app-icons.ts   (from the project folder)
- *
- *   src/app/icon.svg           favicon for browsers that take SVG
- *   src/app/favicon.ico        16, 32 and 48 px for the others
- *   src/app/apple-icon.png     180 px, square: iOS rounds the corners itself
- *   public/icons/icon-*.png    192 and 512 px for the web app manifest, and a maskable 512 px
+ * Generates the favicon and home-screen icons from src/lib/logo.ts; the output is committed.
+ * Run `npx tsx scripts/app-icons.ts` after changing the logo. The apple icon stays square
+ * because iOS rounds the corners itself.
  */
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -21,7 +15,7 @@ function png(svg: string, size: number) {
   return sharp(Buffer.from(svg)).resize(size, size).png({ compressionLevel: 9 }).toBuffer();
 }
 
-/** An .ico file holding PNG images, which every current browser reads. */
+/** An .ico of embedded PNGs, which all current browsers read. */
 function ico(images: { size: number; data: Buffer }[]) {
   const header = Buffer.alloc(6 + images.length * 16);
   header.writeUInt16LE(0, 0); // reserved
@@ -57,7 +51,7 @@ async function main() {
   await writeFile(path.join(app, 'apple-icon.png'), await png(square, 180));
   await writeFile(path.join(icons, 'icon-192.png'), await png(square, 192));
   await writeFile(path.join(icons, 'icon-512.png'), await png(square, 512));
-  // Android crops maskable icons to a circle or another shape: the tag stays in the middle 80%.
+  // Android masks these to various shapes; the logo stays in the safe middle 80%.
   await writeFile(
     path.join(icons, 'icon-maskable-512.png'),
     await png(logoSvg({ scale: 0.8 }), 512),

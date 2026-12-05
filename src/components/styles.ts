@@ -1,5 +1,4 @@
-// Classes shared by the pages and forms. Colors are theme variables (globals.css), so the same
-// classes work on the light and the dark theme.
+// Shared class strings. Colors are theme variables from globals.css, so they fit both themes.
 
 export const card = 'rounded-[18px] border border-line bg-surface p-4 sm:p-6';
 
@@ -24,6 +23,5 @@ export const dangerButton = `${button} border-[1.5px] border-danger/40 bg-surfac
 export const chip =
   'inline-flex min-h-10 cursor-pointer items-center rounded-full border-[1.5px] border-line-strong bg-field px-3.5 text-[0.92rem] font-semibold transition hover:border-primary aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-on-primary';
 
-/** A small round button with an icon only, e.g. in the header. */
 export const iconButton =
   'inline-flex size-10 cursor-pointer items-center justify-center rounded-full text-muted transition hover:bg-sunken hover:text-ink';

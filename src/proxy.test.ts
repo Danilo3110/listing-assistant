@@ -29,12 +29,12 @@ describe('proxy', () => {
     expect(visit('/items/3')?.headers.get('location')).toBe('http://localhost/login');
   });
 
-  it('lets a signed-in owner through and skips the sign-in page for them', () => {
+  it('lets a request with a session cookie through, for the page to check', () => {
     expect(visit('/items/3', SESSION)).toBeUndefined();
-    expect(visit('/login', SESSION)?.headers.get('location')).toBe('http://localhost/items');
   });
 
-  it('shows the sign-in page to visitors', () => {
+  it('leaves the sign-in page alone, so a stale cookie can’t loop between it and the items', () => {
+    expect(visit('/login', SESSION)).toBeUndefined();
     expect(visit('/login')).toBeUndefined();
   });
 });

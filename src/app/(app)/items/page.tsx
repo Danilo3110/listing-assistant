@@ -8,7 +8,7 @@ import type { ItemStatus } from '@/generated/prisma/enums';
 import { getI18n } from '@/i18n/server';
 import { STATUS_KEYS } from '@/lib/catalog';
 import { getItemList, getStats, isStatus } from '@/lib/items';
-import { currentPrice, daysOnSale, firstPrice, today } from '@/lib/market';
+import { currentPrice, daysOnSale, firstPrice, statusSince, today } from '@/lib/market';
 import { requireUser } from '@/lib/session';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -42,12 +42,8 @@ function FilterLink({
 export default async function ItemsPage({ searchParams }: PageProps<'/items'>) {
   const { status: param } = await searchParams;
   const status = isStatus(param) ? param : undefined;
-  const [items, stats, { m, plural, price, rich, format }, user] = await Promise.all([
-    getItemList(status),
-    getStats(),
-    getI18n(),
-    requireUser(),
-  ]);
+  const [items, stats, { m, plural, price, rich, format, shortDate, dateTime }, user] =
+    await Promise.all([getItemList(status), getStats(), getI18n(), requireUser()]);
   const day = today();
   const waiting = stats.counts.WAITING;
   const summary = [
@@ -124,6 +120,11 @@ export default async function ItemsPage({ searchParams }: PageProps<'/items'>) {
             const first = firstPrice(item.events, listingPrice);
             const discounted = !sold && first !== null && shownPrice !== null && shownPrice < first;
             const days = sold ? null : daysOnSale(item.events, day);
+            const since = statusSince(item.events);
+            const sinceText =
+              since && item.status !== 'WAITING' && item.status !== 'READY'
+                ? format(m.items.since[item.status], { date: shortDate(since) })
+                : null;
             return (
               <li key={item.id}>
                 <Link
@@ -151,9 +152,14 @@ export default async function ItemsPage({ searchParams }: PageProps<'/items'>) {
                     <p className="text-[0.85rem] text-muted">
                       {meta} · {plural(m.items.photos, item.photoCount)}
                     </p>
-                    {days !== null && (
+                    <p className="text-[0.82rem] text-muted">
+                      {format(m.items.added, { date: dateTime(item.createdAt) })}
+                    </p>
+                    {(sinceText || days !== null) && (
                       <p className="text-[0.82rem] font-semibold text-muted">
-                        {plural(m.items.onSaleFor, days)}
+                        {[sinceText, days !== null && plural(m.items.onSaleFor, days)]
+                          .filter(Boolean)
+                          .join(' · ')}
                       </p>
                     )}
                     <div className="mt-0.5 flex flex-wrap items-center justify-between gap-2">

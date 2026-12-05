@@ -36,6 +36,21 @@ describe('createTranslator', () => {
     expect(enT.cm(60.5)).toBe('60.5');
   });
 
+  it('shows dates and times on the Belgrade clock', () => {
+    // Half past eleven at night in UTC is already the next day in Belgrade.
+    const moment = new Date('2026-12-05T23:30:00Z');
+    expect(srT.date(moment)).toBe('6. decembar 2026.');
+    expect(srT.dateTime(moment)).toBe('6. dec 2026. u 00:30');
+    expect(enT.date(moment, { withWeekday: true })).toBe('Sunday, 6 December 2026');
+    expect(enT.dateTime(moment, { long: true })).toBe('Sunday, 6 December 2026, 00:30');
+  });
+
+  it('writes storage sizes in MB, and in GB from a billion bytes', () => {
+    expect(srT.bytes(734_500_000)).toBe('735 MB');
+    expect(srT.bytes(1_250_000_000)).toBe('1,3 GB');
+    expect(enT.bytes(1_250_000_000)).toBe('1.3 GB');
+  });
+
   it('puts elements into a sentence', () => {
     const parts = srT.rich('Napiši {command} u chatu', { command: 'obradi' });
     expect(parts).toHaveLength(3);

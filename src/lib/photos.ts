@@ -4,18 +4,17 @@ import { db } from './db';
 import { DEMO_PREFIX } from './demo';
 import { EXTENSIONS, imageInfo, type ImageInfo } from './image-info';
 import { getStorage } from './storage';
+import { storageBlock, storageUsage } from './storage-usage';
 
-// The owner's photos come in through src/lib/uploads.ts: the browser sends them while the form is
-// still being filled in, and saving the item only registers them. Listing photos edited by the
-// processing script come in here, one file and its thumbnail per request.
+// Originals arrive through uploads.ts; the agent's edited listing photos arrive here (addPhoto).
 
-/** Largest photo accepted. The browser sends at most 3000 px, usually 1–3 MB. */
+/** Server-side cap; the browser sends at most 2048 px, usually under 1 MB. */
 export const MAX_PHOTO_BYTES = 30 * 1024 * 1024;
 export const MAX_THUMB_BYTES = 400 * 1024;
 export const PHOTO_TYPES = Object.keys(EXTENSIONS) as ImageInfo['type'][];
 
-/** Why a photo was refused. The browser shows it in the owner's language. */
-export type PhotoErrorCode = 'missing' | 'tooLarge' | 'notImage' | 'tooMany' | 'badKey' | 'demo';
+export type PhotoErrorCode =
+  'missing' | 'tooLarge' | 'notImage' | 'tooMany' | 'badKey' | 'demo' | 'storageFull' | 'monthFull';
 
 const STATUS: Record<PhotoErrorCode, number> = {
   missing: 400,
@@ -24,6 +23,8 @@ const STATUS: Record<PhotoErrorCode, number> = {
   tooMany: 400,
   badKey: 400,
   demo: 403,
+  storageFull: 507,
+  monthFull: 429,
 };
 
 export class PhotoError extends Error {
@@ -38,7 +39,13 @@ export function isPhotoErrorCode(value: unknown): value is PhotoErrorCode {
   return typeof value === 'string' && Object.hasOwn(STATUS, value);
 }
 
-/** Reads an uploaded file from a multipart form and checks that it really is an image. */
+/** Throws when the photo store is close to a free-plan limit. */
+export async function ensureRoom() {
+  const block = storageBlock(await storageUsage());
+  if (block) throw new PhotoError(block);
+}
+
+/** Reads a multipart file and checks that its bytes really are an image. */
 export async function readImage(entry: FormDataEntryValue | null, maxBytes: number) {
   if (!(entry instanceof Blob) || entry.size === 0) throw new PhotoError('missing');
   if (entry.size > maxBytes) throw new PhotoError('tooLarge');
@@ -48,8 +55,9 @@ export async function readImage(entry: FormDataEntryValue | null, maxBytes: numb
   return { bytes, info };
 }
 
-/** Saves one photo and its thumbnail (`photo` and `thumb` in the form) at the end of the list. */
+/** Saves the form's `photo` and `thumb` as a new photo at the end of the list. */
 export async function addPhoto(itemId: number, kind: PhotoKind, form: FormData) {
+  await ensureRoom();
   const storage = getStorage();
   const [photo, thumb] = await Promise.all([
     readImage(form.get('photo'), MAX_PHOTO_BYTES),
@@ -76,14 +84,15 @@ export async function addPhoto(itemId: number, kind: PhotoKind, form: FormData) 
       width: photo.info.width,
       height: photo.info.height,
       size: photo.bytes.length,
+      thumbSize: thumb.bytes.length,
     },
     select: { id: true, position: true, width: true, height: true },
   });
 }
 
 /**
- * Deletes photo rows and their files. Files go first, so a failure never leaves broken rows.
- * The demo account's sample photos are shared by every reset, so only their rows go.
+ * Files go first, so a failure never leaves rows without files. Shared demo sample files are
+ * kept; only their rows go.
  */
 export async function removePhotos(
   photos: { id: string; pathname: string; thumbPathname: string }[],

@@ -9,7 +9,7 @@ import { ghostButton } from './styles';
 
 const INITIAL: SignInState = { error: null, email: '' };
 
-/** Signs in to the public demo account in one tap. */
+/** Signs in to the public demo account. */
 export default function DemoButton({ label, full = false }: { label: string; full?: boolean }) {
   const [state, action, pending] = useActionState(signInDemo, INITIAL);
   const { m } = useI18n();

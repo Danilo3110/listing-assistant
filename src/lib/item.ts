@@ -10,11 +10,10 @@ import {
   type MeasurementKey,
 } from './catalog';
 
-// Used twice: in the browser for instant feedback, and in the Server Actions, where it really
-// counts, because anything sent from the browser can be changed. Every field is optional except
-// the category: the photos and labels carry most of what a listing needs.
+// Runs in the browser for instant feedback and again in Server Actions, where it actually counts.
+// Only the category is required: photos and labels carry most of a listing.
 
-/** What the form sends: everything as typed, numbers included. */
+/** Raw form values; numbers stay strings as typed. */
 export type ItemFormValues = {
   name: string;
   brand: string;
@@ -39,7 +38,7 @@ export type ItemFormValues = {
   exchange: boolean;
 };
 
-/** What gets saved. */
+/** Validated values, as saved. */
 export type ItemData = {
   name: string;
   brand: string | null;
@@ -64,7 +63,6 @@ export type ItemData = {
   exchange: boolean;
 };
 
-/** Why a field was rejected. The form turns the code into a message in the owner's language. */
 export type ItemErrorCode =
   'cm' | 'price' | 'customLabel' | 'customCm' | 'url' | 'tooLong' | 'invalid';
 
@@ -116,12 +114,17 @@ export function parsePrice(value: string): number | null | 'invalid' {
   const text = value.trim();
   if (!text) return null;
   if (!/^[\d.,\s]+(din\.?|rsd)?$/i.test(text)) return 'invalid';
-  const number = Number(text.replace(/[^\d]/g, ''));
+  // Dots and commas group thousands; one or two digits after the last one are paras, dropped.
+  const whole = text
+    .replace(/(din\.?|rsd)$/i, '')
+    .trim()
+    .replace(/[.,]\d{1,2}$/, '');
+  const number = Number(whole.replace(/[^\d]/g, ''));
   if (!number || number > MAX_PRICE) return 'invalid';
   return number;
 }
 
-/** An http(s) address, "https://" added when it was left out. Empty is null. */
+/** http(s) only; "https://" is added when the scheme is missing. Empty is null. */
 export function parseLink(value: string): string | null | 'invalid' {
   const text = value.trim();
   if (!text) return null;
@@ -149,7 +152,7 @@ export function validateItem(values: unknown) {
   const form = result.data;
   const category = CATEGORIES[form.category];
 
-  // Only what belongs to the category is kept, e.g. no sleeve or hood on trousers, no size on a bag.
+  // Drop what the category doesn't have, e.g. a sleeve on trousers or a size on a bag.
   const measurements: ItemData['measurements'] = {};
   for (const key of category.measurements) {
     const cm = parseCm(form.measurements[key] ?? '');
@@ -162,7 +165,7 @@ export function validateItem(values: unknown) {
   const customMeasurements: ItemData['customMeasurements'] = [];
   form.customMeasurements.forEach(({ label, cm: rawCm }, index) => {
     const cm = parseCm(rawCm);
-    if (!label && cm === null) return; // an empty row is simply left out
+    if (!label && cm === null) return; // empty row
     if (!label) errors[`customMeasurements.${index}.label`] = 'customLabel';
     if (cm === null) errors[`customMeasurements.${index}.cm`] = 'customCm';
     else if (cm === 'invalid') errors[`customMeasurements.${index}.cm`] = 'cm';
@@ -210,15 +213,12 @@ export function validateItem(values: unknown) {
   return { data, errors: null };
 }
 
-/**
- * A finished listing describes the item as it was. If the item changes before it's posted, the
- * listing goes back in the queue to be written again. Posted and sold items keep their status.
- */
+/** An edit outdates the listing: READY goes back to the queue, later statuses are only flagged. */
 export function statusAfterEdit(item: { status: ItemStatus; listingOutdated: boolean }): {
   status: ItemStatus;
   listingOutdated: boolean;
 } {
-  if (item.status === 'WAITING') return item; // not written yet, nothing to redo
+  if (item.status === 'WAITING') return item; // nothing written yet
   return { status: item.status === 'READY' ? 'WAITING' : item.status, listingOutdated: true };
 }
 
@@ -248,10 +248,7 @@ export function emptyFormValues(category: Category = 'JACKET'): ItemFormValues {
   };
 }
 
-/**
- * Adds or removes one choice in a comma-separated field, so shortcuts and typing work together:
- * "Crna" + "Siva" -> "Crna, Siva", then "Crna" again -> "Siva".
- */
+/** Toggles a comma-separated choice: "Crna" + "Siva" -> "Crna, Siva", then "Crna" -> "Siva". */
 export function toggleListValue(list: string, value: string) {
   const entries = list
     .split(',')

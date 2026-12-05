@@ -79,6 +79,7 @@ export default async function HomePage() {
                 {text.github}
               </a>
             </div>
+            <p className="mt-3 text-[0.9rem] text-muted">{text.demoHint}</p>
             <p className="mt-5 inline-flex items-center gap-2 text-[0.9rem] text-muted">
               <Lock size={15} aria-hidden="true" />
               {text.private}

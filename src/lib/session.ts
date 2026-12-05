@@ -1,19 +1,25 @@
 import { cache } from 'react';
-import { headers } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { auth } from './auth';
 import { resetDemoIfDue } from './demo-reset';
 import { requestOrigin } from './origin';
 
-// The proxy only looks for a session cookie. The real check happens here, on every page,
-// Server Action and route handler that touches someone's items.
+// The real session check; the proxy only looks for the cookie.
 
 /**
- * The signed-in user, or a redirect to the sign-in page. cache() shares one lookup per request.
- * For the demo account it's also where the nightly reset happens, before anything is read.
+ * Request headers with the current cookies. When a Server Action replaces the session cookie
+ * (2FA on/off), the re-render in the same request sees it in cookies() but not in headers().
  */
+async function currentHeaders() {
+  const current = new Headers(await headers());
+  current.set('cookie', (await cookies()).toString());
+  return current;
+}
+
+/** The signed-in user, or a redirect to /login. Runs the demo's nightly reset before any read. */
 export const requireUser = cache(async () => {
-  const session = await auth.api.getSession({ headers: await headers() });
+  const session = await auth.api.getSession({ headers: await currentHeaders() });
   if (!session) redirect('/login');
   if (session.user.role === 'demo') {
     await resetDemoIfDue(session.user.id, await requestOrigin());
@@ -21,8 +27,8 @@ export const requireUser = cache(async () => {
   return session.user;
 });
 
-/** For route handlers, which answer 401 instead of redirecting. */
+/** For route handlers: null instead of a redirect, so they can answer 401. */
 export async function getUser() {
-  const session = await auth.api.getSession({ headers: await headers() });
+  const session = await auth.api.getSession({ headers: await currentHeaders() });
   return session?.user ?? null;
 }

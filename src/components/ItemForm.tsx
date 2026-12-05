@@ -28,6 +28,7 @@ import {
   type ItemErrors,
   type ItemFormValues,
 } from '@/lib/item';
+import { DEMO_NEW_ITEMS } from '@/lib/demo';
 import { createItem, updateItem } from '@/lib/item-actions';
 import {
   createLimiter,
@@ -61,7 +62,6 @@ function revoke(photo: FormPhoto) {
   if (photo.kind === 'new' && 'prepared' in photo) URL.revokeObjectURL(photo.prepared.previewUrl);
 }
 
-/** A message for an upload that failed, in the owner's language. */
 function uploadErrorText(
   error: unknown,
   m: Messages,
@@ -101,7 +101,6 @@ function Section({
   );
 }
 
-/** A labelled on/off switch, e.g. "the price is fixed". */
 function Toggle({
   id,
   checked,
@@ -156,15 +155,14 @@ export default function ItemForm({
   const [notice, setNotice] = useState<Notice | null>(null);
   const [dirty, setDirty] = useState(false);
 
-  // The photo list lives in a ref as well, so the background uploads always see the latest one.
+  // Mirrors `photos` so background uploads always see the latest list.
   const photosRef = useRef(photos);
-  // Photo keys come from a counter: crypto.randomUUID() is missing on plain http, which is how
-  // a phone opens the dev server over Wi-Fi.
+  // Not crypto.randomUUID(): it's missing on plain http, e.g. a phone on the LAN dev server.
   const keyCounter = useRef(0);
-  /** Photos are prepared one after another: several 12 MP decodes at once can crash a phone. */
+  /** Prepares photos one at a time: several 12 MP decodes at once can crash a phone. */
   const prepareChain = useRef<Promise<unknown>>(Promise.resolve());
   const [limit] = useState(() => createLimiter(PARALLEL_UPLOADS));
-  /** Work still running per photo key: preparing and uploading. Saving waits for it. */
+  /** Running prepare and upload work per photo key; saving waits for it. */
   const tasks = useRef(new Map<string, Promise<void>>());
   const controllers = useRef(new Map<string, AbortController>());
   const removed = useRef(new Set<string>());
@@ -180,16 +178,19 @@ export default function ItemForm({
     commit(photosRef.current.map((photo) => (photo.key === key ? next : photo)));
   }
 
-  // Frees the in-memory previews and stops uploads when the page is left.
   useEffect(() => {
     const running = controllers.current;
+    const gone = removed.current;
     return () => {
-      photosRef.current.forEach(revoke);
+      // Photos still being prepared or waiting for a slot must not upload after the form is gone.
+      for (const photo of photosRef.current) {
+        gone.add(photo.key);
+        revoke(photo);
+      }
       running.forEach((controller) => controller.abort());
     };
   }, []);
 
-  // Warns before closing the tab with unsaved changes.
   useEffect(() => {
     if (!dirty) return;
     const warn = (event: BeforeUnloadEvent) => event.preventDefault();
@@ -197,7 +198,6 @@ export default function ItemForm({
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
 
-  // After a failed save, focus the first field that needs fixing.
   useEffect(() => {
     if (Object.keys(errors).length === 0) return;
     document.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
@@ -236,7 +236,6 @@ export default function ItemForm({
     setDirty(true);
   }
 
-  /** Uploads one prepared photo, at most PARALLEL_UPLOADS at a time. */
   async function upload(key: string, prepared: PreparedPhoto) {
     replacePhoto(key, { key, kind: 'new', state: 'uploading', prepared, progress: null });
     const controller = new AbortController();
@@ -248,7 +247,7 @@ export default function ItemForm({
           direct: directUpload,
           signal: controller.signal,
           onProgress: (percent) => {
-            // Re-render in steps of 5%, not on every chunk.
+            // Re-render in 5% steps, not on every chunk.
             const step = Math.floor(percent / 5) * 5;
             if (progressShown.current.get(key) === step) return;
             progressShown.current.set(key, step);
@@ -340,7 +339,7 @@ export default function ItemForm({
     router.refresh();
   }
 
-  /** Waits for photos still uploading, and tries failed ones once more. */
+  /** Waits for running uploads, then retries failed ones once. */
   async function finishUploads() {
     while (tasks.current.size > 0) await Promise.all(tasks.current.values());
     const failed = photosRef.current.flatMap((photo) =>
@@ -389,12 +388,12 @@ export default function ItemForm({
         : await createItem(values, uploads);
       if (!result.ok) {
         if ('errors' in result) setErrors(result.errors);
-        else {
+        else if ('photoError' in result) {
           setNotice({
             tone: 'error',
             text: format(m.photoErrors[result.photoError], { max: MAX_PHOTOS }),
           });
-        }
+        } else setNotice({ tone: 'error', text: format(m.demo.full, { max: DEMO_NEW_ITEMS }) });
         return;
       }
       setSavedId(result.id);

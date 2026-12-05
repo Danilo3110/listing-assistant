@@ -4,10 +4,8 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { del, get, head, issueSignedToken, list, presignUrl, put } from '@vercel/blob';
 
-// Photo storage with two drivers behind one interface:
-// - Vercel Blob with private access in production. Files can only be read with the store's token,
-//   so the app hands out short-lived signed links, and only to the owner.
-// - A local folder (.data/photos) in development, so the app runs without any cloud account.
+// Two drivers: private Vercel Blob in production (browsers read it only via short-lived signed
+// URLs) and a local .data/photos folder in development.
 
 export type StoredFile = { body: ReadableStream<Uint8Array>; size: number | null };
 export type ListedFile = { pathname: string; uploadedAt: Date };
@@ -17,11 +15,9 @@ export interface PhotoStorage {
   read(pathname: string): Promise<StoredFile | null>;
   size(pathname: string): Promise<number | null>;
   remove(pathnames: string[]): Promise<void>;
-  /** Every file under a prefix, e.g. all uploads waiting to be saved. */
   list(prefix: string): Promise<ListedFile[]>;
-  /** Deletes everything under a prefix, e.g. all files of an item. */
   removeFolder(prefix: string): Promise<void>;
-  /** A link the browser can open directly for a few minutes, or null to stream through the app. */
+  /** A short-lived direct URL, or null when the app has to stream the file. */
   signedUrl(pathname: string): Promise<string | null>;
 }
 
@@ -134,21 +130,21 @@ const localStorage: PhotoStorage = {
   },
 };
 
-/** True when photos go to Vercel Blob. Then the browser uploads originals to it directly. */
+/** True when photos go to Vercel Blob; the browser then uploads originals to it directly. */
 export function usesBlob() {
   return Boolean(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID);
 }
 
 export function getStorage(): PhotoStorage {
   if (usesBlob()) return blobStorage;
-  // Serverless functions on Vercel can't keep files, so a missing Blob store is a setup error.
+  // Vercel functions have no persistent disk, so a missing Blob store is a setup error.
   if (process.env.VERCEL) {
     throw new Error('Photo storage is not set up: connect a Vercel Blob store to the project.');
   }
   return localStorage;
 }
 
-/** The first `limit` bytes of a stored file: enough to read an image's type and size. */
+/** About the first `limit` bytes of a file, enough to read an image's type and size. */
 export async function readStart(storage: PhotoStorage, pathname: string, limit: number) {
   const file = await storage.read(pathname);
   if (!file) return null;

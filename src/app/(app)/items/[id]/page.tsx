@@ -111,7 +111,7 @@ export default async function ItemPage({ params }: PageProps<'/items/[id]'>) {
     .join(' · ');
   const measurementEntries = Object.entries(item.measurements) as [MeasurementKey, number][];
   const kpCategory = listing?.kpCategory ?? info.kpCategory;
-  // KP's own words where the owner's match them, otherwise what the owner wrote.
+  // KP's vocabulary where it matches, otherwise the owner's own words.
   const kpColor = info.kpColor ? kpColors(item.color).join(', ') || item.color : null;
   const kpMaterial = info.kpMaterials
     ? kpMaterials(item.material, item.category).join(', ') || item.material
@@ -254,6 +254,8 @@ export default async function ItemPage({ params }: PageProps<'/items/[id]'>) {
           hasListing={listing !== null}
           listingPrice={listing?.price ?? null}
           createdAt={item.createdAt}
+          updatedAt={item.updatedAt}
+          listingAt={listing?.updatedAt ?? null}
           events={item.events}
           postings={item.postings}
           today={dayValue(today())}
@@ -278,6 +280,9 @@ export default async function ItemPage({ params }: PageProps<'/items/[id]'>) {
           <PhotoGrid photos={item.originals} name={heading} final={false} t={t} />
         ) : (
           <p className="text-[0.92rem] text-muted">{m.item.noPhotos}</p>
+        )}
+        {item.photos.some((photo) => photo.freedAt) && (
+          <p className="text-[0.88rem] text-muted">{m.item.freed}</p>
         )}
 
         <dl className="grid gap-x-6 gap-y-3 text-[0.95rem] sm:grid-cols-2">

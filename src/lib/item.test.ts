@@ -43,6 +43,12 @@ describe('parsePrice', () => {
     expect(parsePrice('12000 RSD')).toBe(12000);
   });
 
+  it('drops paras instead of multiplying the price by 100', () => {
+    expect(parsePrice('7.500,00')).toBe(7500);
+    expect(parsePrice('7500.00')).toBe(7500);
+    expect(parsePrice('7.500,00 din')).toBe(7500);
+  });
+
   it('treats an empty field as no price', () => {
     expect(parsePrice('')).toBeNull();
   });

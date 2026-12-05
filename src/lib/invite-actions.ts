@@ -13,7 +13,7 @@ import { DEFAULT_SETTINGS } from './items';
 import { requestOrigin } from './origin';
 import { requireUser } from './session';
 
-// Only the owner makes links. Whoever has a link can use it once, without signing in.
+// Only the owner creates links; anyone holding one can use it once without signing in.
 
 async function requireOwner() {
   const user = await requireUser();
@@ -23,7 +23,6 @@ async function requireOwner() {
 
 export type LinkResult = { ok: true; url: string } | { ok: false };
 
-/** A link that lets someone create an account: valid 7 days, once. */
 export async function createInvite(): Promise<LinkResult> {
   const owner = await requireOwner();
   const token = newToken();
@@ -39,11 +38,10 @@ export async function createInvite(): Promise<LinkResult> {
   return { ok: true, url: `${await requestOrigin()}/join/${token}` };
 }
 
-/** A link that sets a new password for one of the accounts: valid 24 hours, once. */
 export async function createResetLink(userId: string): Promise<LinkResult> {
   const owner = await requireOwner();
   const user = await db.user.findUnique({ where: { id: userId }, select: { role: true } });
-  // The demo account's password is public and stays as it is.
+  // The demo password is public and must not change.
   if (!user || user.role === 'demo') return { ok: false };
   const token = newToken();
   await db.invite.create({
@@ -81,7 +79,7 @@ function readPasswords(formData: FormData, errors: JoinErrors) {
   return password;
 }
 
-/** Creates the account the invitation is for and signs the new user in. */
+/** Creates the invited account and signs the new user in. */
 export async function joinWithInvite(
   token: string,
   _previous: JoinState,

@@ -7,11 +7,7 @@ import { niceTicks, type MonthTotal } from '@/lib/analytics';
 const PLOT = 200;
 const AXIS = 28;
 
-/**
- * Earnings by month as columns: one series in the chart green, hairline grid, the best month
- * labelled at its cap. Hovering or focusing a column shows its month, total and number of sales;
- * the same numbers are in the table under the chart.
- */
+/** Earnings per month as columns; the table below repeats the numbers for screen readers. */
 export default function MonthChart({ months }: { months: MonthTotal[] }) {
   const { m, price, plural, compact, month, monthYear } = useI18n();
   const [active, setActive] = useState<number | null>(null);
@@ -46,7 +42,10 @@ export default function MonthChart({ months }: { months: MonthTotal[] }) {
                 type="button"
                 aria-label={describe(entry)}
                 onPointerEnter={() => setActive(index)}
-                onPointerLeave={() => setActive(null)}
+                onPointerLeave={(event) => {
+                  // A tap ends with pointerleave too: keep its tooltip until the next tap.
+                  if (event.pointerType !== 'touch') setActive(null);
+                }}
                 onFocus={() => setActive(index)}
                 onBlur={() => setActive(null)}
                 className="absolute inset-0 cursor-default rounded-md focus-visible:outline-offset-0"

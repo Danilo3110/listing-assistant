@@ -24,7 +24,7 @@ export default function DeleteItemButton({ itemId }: { itemId: number }) {
     <form action={deleteItem.bind(null, itemId)} className="flex flex-wrap items-center gap-2">
       <span className="text-[0.9rem] font-semibold">{m.item.deleteConfirm}</span>
       <SubmitButton className={`${dangerButton} bg-danger-soft`}>{m.item.deleteYes}</SubmitButton>
-      <button type="button" onClick={() => setConfirming(false)} className={ghostButton}>
+      <button type="button" autoFocus onClick={() => setConfirming(false)} className={ghostButton}>
         {m.item.deleteNo}
       </button>
     </form>

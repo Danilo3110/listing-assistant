@@ -165,19 +165,24 @@ model Posting {
 }
 
 model Photo {
-  id        String    @id @default(cuid())
-  itemId    Int
-  item      Item      @relation(fields: [itemId], references: [id], onDelete: Cascade)
-  kind      PhotoKind
-  position  Int
+  id            String    @id @default(cuid())
+  itemId        Int
+  item          Item      @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  kind          PhotoKind
+  position      Int
   /// Keys in the photo storage (Vercel Blob or the local .data folder). Never sent to the browser.
   pathname      String    @unique
   /// A small copy (about 480 px) for lists and grids, made in the browser before the upload.
   thumbPathname String    @unique
-  width     Int
-  height    Int
-  size      Int
-  createdAt DateTime  @default(now())
+  width         Int
+  height        Int
+  size          Int
+  thumbSize     Int       @default(0)
+  /// Saved on the owner's computer by `npm run agent -- backup`.
+  backedUpAt    DateTime?
+  /// The full-size file was deleted to free space; only the thumbnail is left.
+  freedAt       DateTime?
+  createdAt     DateTime  @default(now())
 
   @@index([itemId, kind, position])
 }
@@ -205,17 +210,17 @@ model Listing {
 
 /// One row per user: details that go into every listing.
 model Settings {
-  userId     String  @id
-  user       User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  city       String  @default("")
-  pickup     Boolean @default(true)
-  shipping   Boolean @default(true)
+  userId    String  @id
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  city      String  @default("")
+  pickup    Boolean @default(true)
+  shipping  Boolean @default(true)
   /// Who the clothes fit, e.g. "175–182 cm", "74–90 kg", "broad shoulders".
-  fitHeight  String  @default("")
-  fitWeight  String  @default("")
-  build      String  @default("")
+  fitHeight String  @default("")
+  fitWeight String  @default("")
+  build     String  @default("")
   /// A line added to the end of every listing.
-  footer     String  @default("")
+  footer    String  @default("")
 }
 
 enum InviteKind {
@@ -245,24 +250,27 @@ model Invite {
 // Tables used by Better Auth for the sign-in, same shape as `npx auth generate` creates.
 
 model User {
-  id            String    @id
-  name          String
-  email         String
-  emailVerified Boolean   @default(false)
-  image         String?
+  id               String      @id
+  name             String
+  email            String
+  emailVerified    Boolean     @default(false)
+  image            String?
   /// "owner": invites people, and the AI agent processes their items. "demo": the public demo
   /// account, without photo uploads and reset every night. Everyone else is "user".
-  role          String    @default("user")
+  role             String      @default("user")
   /// When the demo account's sample items were last put back (demo account only).
-  demoResetAt   DateTime?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-  sessions      Session[]
-  accounts      Account[]
-  items         Item[]
-  settings      Settings?
-  invitesMade   Invite[]  @relation("InviteBy")
-  invitesFor    Invite[]  @relation("InviteFor")
+  demoResetAt      DateTime?
+  /// Signing in also asks for a code from an authenticator app.
+  twoFactorEnabled Boolean?    @default(false)
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+  sessions         Session[]
+  accounts         Account[]
+  items            Item[]
+  settings         Settings?
+  invitesMade      Invite[]    @relation("InviteBy")
+  invitesFor       Invite[]    @relation("InviteFor")
+  twoFactors       TwoFactor[]
 
   @@unique([email])
   @@map("user")
@@ -314,4 +322,31 @@ model Verification {
 
   @@index([identifier])
   @@map("verification")
+}
+
+/// Better Auth's two-factor plugin: the encrypted authenticator secret and the backup codes.
+model TwoFactor {
+  id                      String    @id
+  secret                  String
+  backupCodes             String
+  userId                  String
+  user                    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  verified                Boolean?  @default(true)
+  failedVerificationCount Int?      @default(0)
+  lockedUntil             DateTime?
+
+  @@index([secret])
+  @@index([userId])
+  @@map("twoFactor")
+}
+
+/// A wrong password. Kept briefly to slow down guessing (src/lib/sign-in-limit.ts).
+model SignInFailure {
+  id        Int      @id @default(autoincrement())
+  email     String
+  ip        String
+  createdAt DateTime @default(now())
+
+  @@index([email, createdAt])
+  @@index([ip, createdAt])
 }

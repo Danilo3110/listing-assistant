@@ -39,39 +39,50 @@ type RoleKey = (typeof ROLE_KEYS)[number];
 const roleKey = (role: string): RoleKey =>
   ROLE_KEYS.includes(role as RoleKey) ? (role as RoleKey) : 'user';
 
-/** The owner's page for people: invitations, new-password links and the demo account. */
+/** Owner's user management: invitations, new-password links and the demo account. */
 export default function UsersPanel({ users, pending, demo }: Props) {
   const { m, format, plural, date } = useI18n();
   const text = m.users;
   const [shown, setShown] = useState<Shown | null>(null);
-  const [failed, setFailed] = useState(false);
+  /** Which section shows the error of the last action. */
+  const [failed, setFailed] = useState<'links' | 'demo' | null>(null);
+  const [inviting, setInviting] = useState(false);
   const [demoDone, setDemoDone] = useState(false);
   const [busy, startTransition] = useTransition();
 
   function makeLink(action: () => Promise<LinkResult>, kind: Shown['kind'], name?: string) {
-    setFailed(false);
+    setFailed(null);
+    setInviting(kind === 'SIGNUP');
     startTransition(async () => {
       try {
         const result = await action();
         if (result.ok) setShown({ url: result.url, kind, name });
-        else setFailed(true);
+        else setFailed('links');
       } catch {
-        setFailed(true);
+        setFailed('links');
       }
     });
   }
 
-  function run(action: () => Promise<unknown>, onDone?: () => void) {
-    setFailed(false);
+  function run(action: () => Promise<unknown>, section: 'links' | 'demo', onDone?: () => void) {
+    setFailed(null);
+    setInviting(false);
     startTransition(async () => {
       try {
         await action();
         onDone?.();
       } catch {
-        setFailed(true);
+        setFailed(section);
       }
     });
   }
+
+  const error = (section: 'links' | 'demo') =>
+    failed === section && (
+      <p role="alert" className="text-[0.9rem] font-semibold text-danger">
+        {m.common.error}
+      </p>
+    );
 
   return (
     <div className="grid gap-5">
@@ -87,7 +98,7 @@ export default function UsersPanel({ users, pending, demo }: Props) {
             onClick={() => makeLink(createInvite, 'SIGNUP')}
             className={primaryButton}
           >
-            {busy ? (
+            {busy && inviting ? (
               <LoaderCircle size={18} aria-hidden="true" className="animate-spin" />
             ) : (
               <UserPlus size={18} aria-hidden="true" />
@@ -105,14 +116,10 @@ export default function UsersPanel({ users, pending, demo }: Props) {
             <p className="rounded-xl bg-surface px-3 py-2.5 font-mono text-[0.85rem] break-all select-all">
               {shown.url}
             </p>
-            <CopyButton text={shown.url} label={text.copyLink} />
+            <CopyButton key={shown.url} text={shown.url} label={text.copyLink} />
           </div>
         )}
-        {failed && (
-          <p role="alert" className="text-[0.9rem] font-semibold text-danger">
-            {m.common.error}
-          </p>
-        )}
+        {error('links')}
       </section>
 
       <section className={`${card} grid gap-5`}>
@@ -176,7 +183,13 @@ export default function UsersPanel({ users, pending, demo }: Props) {
                     title={text.revoke}
                     aria-label={text.revoke}
                     disabled={busy}
-                    onClick={() => run(() => revokeInvite(link.id))}
+                    onClick={() =>
+                      run(
+                        () => revokeInvite(link.id),
+                        'links',
+                        () => setShown(null),
+                      )
+                    }
                     className={iconButton}
                   >
                     <X size={18} aria-hidden="true" />
@@ -203,7 +216,7 @@ export default function UsersPanel({ users, pending, demo }: Props) {
           <button
             type="button"
             disabled={busy}
-            onClick={() => run(resetDemoNow, () => setDemoDone(true))}
+            onClick={() => run(resetDemoNow, 'demo', () => setDemoDone(true))}
             className={ghostButton}
           >
             <RotateCcw size={17} aria-hidden="true" />
@@ -215,6 +228,7 @@ export default function UsersPanel({ users, pending, demo }: Props) {
             </p>
           )}
         </div>
+        {error('demo')}
       </section>
     </div>
   );

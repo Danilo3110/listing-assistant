@@ -17,9 +17,8 @@ import {
 } from '@/lib/items';
 import { sr } from '@/i18n/messages/sr';
 
-// The owner's items for the processing script: everything a listing is written from, with links
-// to the original photos. Labels are Serbian whatever the owner's interface language, because
-// listings on KupujemProdajem are. ?status=WAITING (default), any other status, or all.
+// Labels are always Serbian, the language of KupujemProdajem listings.
+// ?status=WAITING (default), any other status, or all.
 export async function GET(request: Request) {
   if (!isAgentRequest(request)) return unauthorized();
 
@@ -72,7 +71,7 @@ export async function GET(request: Request) {
       notes: item.notes,
       productLink: item.productLink,
       purchase: item.purchase,
-      // Ticked in KP's form ("Fiksno", "Zamena"), not written in the text.
+      // Checkboxes in KP's form ("Fiksno", "Zamena"), not part of the text.
       priceFixed: item.priceFixed,
       exchange: item.exchange,
       prices: {
@@ -91,6 +90,8 @@ export async function GET(request: Request) {
         width: photo.width,
         height: photo.height,
         url: `${url.origin}/api/agent/photos/${photo.id}`,
+        // Only the thumbnail is left; the original is in the owner's backup.
+        freed: photo.freedAt !== null,
       })),
       listing: item.listing
         ? { ...item.listing, comparables: readComparables(item.listing.comparables) }

@@ -52,10 +52,7 @@ export function Block({
   );
 }
 
-/**
- * The listing's title, price and description, ready to copy, and the form to change them.
- * Without a listing yet, the owner can write one here instead of waiting for processing.
- */
+/** The listing ready to copy, and its edit form; without one, the owner can write it here. */
 export default function ListingText({ itemId, listing, draft }: Props) {
   const { m, format, plural, price } = useI18n();
   const router = useRouter();
@@ -78,6 +75,7 @@ export default function ListingText({ itemId, listing, draft }: Props) {
         : draft,
     );
     setErrors({});
+    setFailed(false);
     setEditing(true);
   }
 

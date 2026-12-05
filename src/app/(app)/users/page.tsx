@@ -11,7 +11,6 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: m.users.title };
 }
 
-// The owner's page only: everyone else gets a 404.
 export default async function UsersPage() {
   const user = await requireUser();
   if (user.role !== 'owner') notFound();

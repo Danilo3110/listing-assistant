@@ -1,4 +1,5 @@
 import { AGENT_ITEMS, isAgentRequest, unauthorized } from '@/lib/agent';
+import { MAX_PHOTOS } from '@/lib/catalog';
 import { db } from '@/lib/db';
 import { addPhoto, PhotoError, removePhotos } from '@/lib/photos';
 
@@ -10,15 +11,18 @@ async function findItem(context: Context) {
   return db.item.findFirst({ where: { id, ...AGENT_ITEMS }, select: { id: true } });
 }
 
-// Adds one edited listing photo (multipart: photo + thumb). Photos are numbered in upload order,
-// so the first one uploaded is the cover.
+// Multipart `photo` + `thumb`. Positions follow upload order, so the first upload is the cover.
 export async function POST(request: Request, context: Context) {
   if (!isAgentRequest(request)) return unauthorized();
   const item = await findItem(context);
   if (!item) return Response.json({ error: 'Not found.' }, { status: 404 });
 
+  const count = await db.photo.count({ where: { itemId: item.id, kind: 'FINAL' } });
+  if (count >= MAX_PHOTOS) return Response.json({ error: 'tooMany' }, { status: 400 });
+
   try {
-    const photo = await addPhoto(item.id, 'FINAL', await request.formData());
+    const form = await request.formData().catch(() => new FormData());
+    const photo = await addPhoto(item.id, 'FINAL', form);
     return Response.json(photo, { status: 201 });
   } catch (error) {
     if (error instanceof PhotoError) {
@@ -28,7 +32,6 @@ export async function POST(request: Request, context: Context) {
   }
 }
 
-// Removes the previous listing photos before a new set is uploaded.
 export async function DELETE(request: Request, context: Context) {
   if (!isAgentRequest(request)) return unauthorized();
   const item = await findItem(context);

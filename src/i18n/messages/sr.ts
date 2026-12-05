@@ -27,6 +27,8 @@ export const sr = {
     yes: 'Da',
     no: 'Ne',
     error: 'Nešto nije u redu, pokušaj ponovo.',
+    dateTime: '{date} u {time}',
+    showPassword: 'Prikaži lozinku',
   },
 
   nav: {
@@ -239,6 +241,7 @@ export const sr = {
     demo: 'Probaj demo',
     github: 'Kod na GitHubu',
     private: 'Svako vidi samo svoje stvari. Nalozi se prave samo preko pozivnice.',
+    demoHint: 'Demo je probni nalog sa primerima: probaj sve, a izmene se brišu svake noći.',
     stepsTitle: 'Kako radi',
     step: 'Korak {number}',
     steps: [
@@ -273,17 +276,42 @@ export const sr = {
     password: 'Lozinka',
     submit: 'Prijavi se',
     demo: 'Uđi u demo nalog',
-    demoHint: 'Primer stvari i oglasa za probu. Izmene se brišu svake noći.',
+    demoHint: 'Probni nalog sa primerima: probaj sve, a izmene se brišu svake noći.',
     passwordChanged: 'Lozinka je promenjena. Prijavi se novom lozinkom.',
     errors: {
       missing: 'Upiši email i lozinku.',
       credentials: 'Pogrešan email ili lozinka.',
+      locked: 'Previše pogrešnih pokušaja. Sačekaj 15 minuta pa probaj ponovo.',
       demo: 'Demo nalog još nije napravljen.',
     },
   },
 
+  loginCode: {
+    title: 'Kod za prijavu',
+    intro:
+      'Upiši šestocifreni kod iz aplikacije za autentifikaciju (npr. Microsoft ili Google Authenticator).',
+    backupIntro:
+      'Upiši jedan od rezervnih kodova dobijenih kad je uključena prijava u dva koraka. Svaki važi samo jednom.',
+    code: 'Kod iz aplikacije',
+    backupCode: 'Rezervni kod',
+    useBackup: 'Nemam telefon, koristiću rezervni kod',
+    useApp: 'Koristiću kod iz aplikacije',
+    trust: 'Ne traži kod na ovom uređaju 30 dana',
+    submit: 'Potvrdi',
+    back: 'Nazad na prijavu',
+    errors: {
+      code: 'Kod nije tačan. Proveri da li je sat na telefonu tačan pa probaj ponovo.',
+      locked: 'Previše pogrešnih kodova. Nalog je zaključan 15 minuta.',
+      expired:
+        'Prijava je istekla ili je bilo previše pokušaja. Vrati se na prijavu i počni ponovo.',
+    },
+  },
+
   demo: {
-    banner: 'Ovo je demo nalog: probaj sve, a izmene se brišu svake noći. Slike se ne šalju.',
+    bannerTitle: 'Ovo je probni (demo) nalog, samo za isprobavanje.',
+    banner:
+      'Slobodno probaj sve: dodaj stvari, piši oglase, beleži prodaju. Svake noći se sve izmene brišu i nalog se vraća na početne primere, a slanje slika je isključeno da bi se štedeo prostor. Ne unosi ništa što želiš da sačuvaš.',
+    full: 'U probnom nalogu možeš da dodaš najviše {max} nove stvari. Obriši neku ili sačekaj noćni reset.',
     noPhotos:
       'U demo nalogu se slike ne šalju. Stvar možeš da sačuvaš bez njih, a primeri već imaju slike.',
   },
@@ -312,6 +340,13 @@ export const sr = {
     photos: plural('{count} slika', '{count} slike', '{count} slika'),
     onSaleFor: plural('{count} dan u prodaji', '{count} dana u prodaji', '{count} dana u prodaji'),
     wasPrice: 'bilo {amount}',
+    added: 'Dodato {date}',
+    since: {
+      POSTED: 'U prodaji od {date}',
+      PAUSED: 'Pauzirano {date}',
+      REMOVED: 'Uklonjeno {date}',
+      SOLD: 'Prodato {date}',
+    },
   },
 
   item: {
@@ -322,6 +357,8 @@ export const sr = {
       'Stvar je menjana posle pisanja oglasa, pa čeka ponovnu obradu. Ispod je prethodna verzija oglasa.',
     input: 'Tvoj unos',
     noPhotos: 'Nema slika.',
+    freed:
+      'Velike slike ove stvari su obrisane da bi se oslobodio prostor. Ostale su sličice, a originali su u rezervnoj kopiji.',
     photoAlt: '{name}, slika {number}',
     cover: '1 · naslovna',
     download: 'Preuzmi sliku {number}',
@@ -405,6 +442,8 @@ export const sr = {
   market: {
     title: 'Prodaja',
     added: 'Dodato',
+    updated: 'Poslednja izmena',
+    written: 'Oglas napisan',
     posted: 'Objavljeno',
     sold: 'Prodato',
     onSale: 'U prodaji',
@@ -649,10 +688,63 @@ export const sr = {
     tooMany: 'Najviše {max} slika po stvari.',
     badKey: 'Neispravna adresa slike.',
     demo: 'U demo nalogu se slike ne šalju.',
+    storageFull:
+      'Prostor za slike je skoro pun, pa nove slike trenutno ne mogu da se pošalju. Obriši stvari koje ti više ne trebaju.',
+    monthFull:
+      'Ovog meseca je poslato skoro onoliko slika koliko besplatni plan dozvoljava. Slanje ponovo radi od 1. u mesecu.',
     failed: 'Slanje nije uspelo.',
   },
 
   settings: {
+    twoFactor: {
+      title: 'Prijava u dva koraka',
+      intro:
+        'Posle lozinke traži se i kod iz aplikacije na telefonu, pa niko ne može da uđe samo sa lozinkom.',
+      on: 'Uključeno. Pri prijavi se traži i kod iz aplikacije za autentifikaciju.',
+      turnOn: 'Uključi',
+      turnOff: 'Isključi',
+      password: 'Tvoja lozinka',
+      next: 'Dalje',
+      scan: 'Skeniraj QR kod aplikacijom za autentifikaciju (Microsoft ili Google Authenticator, 1Password…), pa ispod upiši kod koji ona pokaže.',
+      qr: 'QR kod za aplikaciju za autentifikaciju',
+      manual: 'Ili u aplikaciju upiši ovaj ključ:',
+      backupTitle: 'Rezervni kodovi',
+      backupText:
+        'Sačuvaj ih na sigurno mesto, npr. u menadžer lozinki. Ako ostaneš bez telefona, svaki od njih jednom zamenjuje kod iz aplikacije.',
+      code: 'Kod iz aplikacije',
+      confirm: 'Potvrdi i uključi',
+      errors: {
+        password: 'Pogrešna lozinka.',
+        code: 'Kod nije tačan. Probaj sa sledećim kodom iz aplikacije.',
+      },
+    },
+    storage: {
+      title: 'Prostor za slike',
+      intro: 'Besplatni Vercel Blob, zajednički za sve naloge.',
+      space: 'Zauzeto',
+      uploads: 'Slanja ovog meseca',
+      of: '{used} od {limit}',
+      note: 'Pred sam limit aplikacija privremeno zaustavi nove slike, da Vercel ne bi zaključao sve slike. Ništa se ne briše samo od sebe: slike nestaju samo kad obrišeš stvar ili ovde klikneš „Obriši velike slike prodatih“.',
+      freeTitle: 'Oslobodi prostor',
+      freeable:
+        'Prodate stvari čije su slike u rezervnoj kopiji: {items}, {size} velikih slika. Možeš da ih obrišeš odavde; ostaju sličice, a originali su kod tebe u rezervnoj kopiji.',
+      items: plural('{count} stvar', '{count} stvari', '{count} stvari'),
+      free: 'Obriši velike slike prodatih',
+      freeConfirm:
+        'Obrisati velike slike prodatih stvari ({size})? Ostaju sličice, a originali su u tvojoj rezervnoj kopiji. Ovo ne može da se vrati u aplikaciji.',
+      freed: plural(
+        '{count} slika je smanjena na sličicu.',
+        '{count} slike su smanjene na sličice.',
+        '{count} slika je smanjeno na sličice.',
+      ),
+      nothingToFree:
+        'Nema prodatih stvari čije su slike u rezervnoj kopiji, pa nema šta da se obriše.',
+      notBackedUp: plural(
+        '{count} prodata stvar još nije u rezervnoj kopiji. Napravi je na računaru: npm run agent -- backup.',
+        '{count} prodate stvari još nisu u rezervnoj kopiji. Napravi je na računaru: npm run agent -- backup.',
+        '{count} prodatih stvari još nije u rezervnoj kopiji. Napravi je na računaru: npm run agent -- backup.',
+      ),
+    },
     title: 'Podešavanja',
     intro: 'Upisuješ jednom, a važi za sve oglase.',
     delivery: 'Preuzimanje i slanje',

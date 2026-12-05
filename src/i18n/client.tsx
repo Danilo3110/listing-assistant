@@ -7,10 +7,7 @@ import { createTranslator, type Translator } from './translator';
 
 const I18nContext = createContext<Translator | null>(null);
 
-/**
- * The root layout passes in the messages of the current language, so Client Components get
- * them without either language being part of the JavaScript bundle.
- */
+/** Messages come from the root layout, which keeps both languages out of the client bundle. */
 export function I18nProvider({
   locale,
   messages,

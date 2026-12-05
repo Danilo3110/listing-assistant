@@ -1,10 +1,9 @@
-// Geometry of the photo edits made by the processing script (scripts/agent.ts render).
-// It lives here, apart from the script, so it can be tested.
+// Rotate/crop geometry for `scripts/agent.ts render`, kept here so it can be unit tested.
 
 export type Size = { width: number; height: number };
 export type Crop = { left: number; top: number; right: number; bottom: number };
 
-/** Largest centred rectangle with the same proportions that fits in an image turned by `degrees`. */
+/** Scale of the largest same-ratio centred rectangle inside an image rotated by `degrees`. */
 export function inscribedScale(width: number, height: number, degrees: number) {
   const radians = (Math.abs(degrees) * Math.PI) / 180;
   const ratio = Math.max(width, height) / Math.min(width, height);
@@ -12,9 +11,8 @@ export function inscribedScale(width: number, height: number, degrees: number) {
 }
 
 /**
- * The part of a straightened photo to keep. Turning a photo by a few degrees makes the canvas
- * larger and leaves empty corners, so only the centred rectangle without them is kept, and then
- * the crop asked for is cut from it. `canvas` is the size after turning, `upright` before it.
+ * The area to keep after rotating: the largest centred rectangle without empty corners, then the
+ * requested crop (a fraction per side). `canvas` is the size after rotating, `upright` before.
  */
 export function keptArea(canvas: Size, upright: Size, degrees: number, crop: Partial<Crop> = {}) {
   const scale = degrees ? inscribedScale(upright.width, upright.height, degrees) : 1;

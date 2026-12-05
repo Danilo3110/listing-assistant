@@ -27,6 +27,8 @@ export const en: Messages = {
     yes: 'Yes',
     no: 'No',
     error: 'Something went wrong, please try again.',
+    dateTime: '{date}, {time}',
+    showPassword: 'Show password',
   },
 
   nav: {
@@ -242,6 +244,8 @@ export const en: Messages = {
     demo: 'Try the demo',
     github: 'Code on GitHub',
     private: 'Everyone sees only their own items. Accounts are created by invitation only.',
+    demoHint:
+      'The demo is a practice account with samples: try anything, changes are cleared every night.',
     stepsTitle: 'How it works',
     step: 'Step {number}',
     steps: [
@@ -276,18 +280,42 @@ export const en: Messages = {
     password: 'Password',
     submit: 'Sign in',
     demo: 'Open the demo account',
-    demoHint: 'Sample items and listings to try. Changes are cleared every night.',
+    demoHint: 'A practice account with samples: try anything, changes are cleared every night.',
     passwordChanged: 'Your password was changed. Sign in with the new one.',
     errors: {
       missing: 'Enter your email and password.',
       credentials: 'Wrong email or password.',
+      locked: 'Too many wrong attempts. Wait 15 minutes and try again.',
       demo: 'The demo account hasn’t been set up yet.',
     },
   },
 
+  loginCode: {
+    title: 'Sign-in code',
+    intro:
+      'Enter the six-digit code from your authenticator app (e.g. Microsoft or Google Authenticator).',
+    backupIntro:
+      'Enter one of the backup codes you got when two-step sign-in was turned on. Each works only once.',
+    code: 'Code from the app',
+    backupCode: 'Backup code',
+    useBackup: 'No phone? Use a backup code',
+    useApp: 'Use a code from the app',
+    trust: 'Don’t ask for a code on this device for 30 days',
+    submit: 'Confirm',
+    back: 'Back to sign-in',
+    errors: {
+      code: 'That code isn’t right. Check that the clock on your phone is correct and try again.',
+      locked: 'Too many wrong codes. The account is locked for 15 minutes.',
+      expired:
+        'The sign-in expired or there were too many attempts. Go back to sign-in and start again.',
+    },
+  },
+
   demo: {
+    bannerTitle: 'This is a practice (demo) account, just for trying things out.',
     banner:
-      'This is the demo account: try everything, changes are cleared every night. Photos aren’t uploaded.',
+      'Go ahead and try everything: add items, write listings, record sales. Every night all changes are cleared and the account goes back to the samples, and photo uploads are off to save space. Don’t enter anything you want to keep.',
+    full: 'The demo account can add at most {max} new items. Delete one or wait for the nightly reset.',
     noPhotos:
       'The demo account doesn’t upload photos. You can save the item without them, and the samples already have photos.',
   },
@@ -313,6 +341,13 @@ export const en: Messages = {
     photos: two('{count} photo', '{count} photos'),
     onSaleFor: two('{count} day on sale', '{count} days on sale'),
     wasPrice: 'was {amount}',
+    added: 'Added {date}',
+    since: {
+      POSTED: 'On sale since {date}',
+      PAUSED: 'Paused {date}',
+      REMOVED: 'Taken down {date}',
+      SOLD: 'Sold {date}',
+    },
   },
 
   item: {
@@ -324,6 +359,8 @@ export const en: Messages = {
       'The item changed after its listing was written, so it is waiting to be processed again. Below is the previous listing.',
     input: 'What you entered',
     noPhotos: 'No photos.',
+    freed:
+      'The large photos of this item were deleted to free space. The thumbnails stay, and the originals are in the backup.',
     photoAlt: '{name}, photo {number}',
     cover: '1 · cover',
     download: 'Download photo {number}',
@@ -407,6 +444,8 @@ export const en: Messages = {
   market: {
     title: 'Sale',
     added: 'Added',
+    updated: 'Last changed',
+    written: 'Listing written',
     posted: 'Posted',
     sold: 'Sold',
     onSale: 'On sale',
@@ -651,10 +690,60 @@ export const en: Messages = {
     tooMany: 'At most {max} photos per item.',
     badKey: 'Invalid photo address.',
     demo: 'The demo account doesn’t upload photos.',
+    storageFull:
+      'The photo storage is almost full, so new photos can’t be uploaded right now. Delete items you no longer need.',
+    monthFull:
+      'Almost as many photos were uploaded this month as the free plan allows. Uploads work again from the 1st.',
     failed: 'The upload failed.',
   },
 
   settings: {
+    twoFactor: {
+      title: 'Two-step sign-in',
+      intro:
+        'After the password you’re also asked for a code from an app on your phone, so a password alone isn’t enough to get in.',
+      on: 'On. Signing in also asks for a code from your authenticator app.',
+      turnOn: 'Turn on',
+      turnOff: 'Turn off',
+      password: 'Your password',
+      next: 'Continue',
+      scan: 'Scan the QR code with an authenticator app (Microsoft or Google Authenticator, 1Password…), then enter the code it shows below.',
+      qr: 'QR code for the authenticator app',
+      manual: 'Or enter this key in the app:',
+      backupTitle: 'Backup codes',
+      backupText:
+        'Keep them somewhere safe, e.g. in a password manager. If you lose your phone, each one replaces a code from the app once.',
+      code: 'Code from the app',
+      confirm: 'Confirm and turn on',
+      errors: {
+        password: 'Wrong password.',
+        code: 'That code isn’t right. Try the next code from the app.',
+      },
+    },
+    storage: {
+      title: 'Photo storage',
+      intro: 'The free Vercel Blob plan, shared by all accounts.',
+      space: 'Used',
+      uploads: 'Uploads this month',
+      of: '{used} of {limit}',
+      note: 'Just before a limit the app pauses new photos, so Vercel doesn’t lock all of them. Nothing is deleted on its own: photos go only when you delete the item or press “Delete large photos of sold items” here.',
+      freeTitle: 'Free up space',
+      freeable:
+        'Sold items whose photos are backed up: {items}, {size} of large photos. You can delete them here; the thumbnails stay and the originals are in your backup.',
+      items: two('{count} item', '{count} items'),
+      free: 'Delete large photos of sold items',
+      freeConfirm:
+        'Delete the large photos of sold items ({size})? The thumbnails stay and the originals are in your backup. This can’t be undone in the app.',
+      freed: two(
+        '{count} photo was reduced to a thumbnail.',
+        '{count} photos were reduced to thumbnails.',
+      ),
+      nothingToFree: 'No sold items with backed-up photos, so there’s nothing to delete.',
+      notBackedUp: two(
+        '{count} sold item isn’t backed up yet. Back up on your computer: npm run agent -- backup.',
+        '{count} sold items aren’t backed up yet. Back up on your computer: npm run agent -- backup.',
+      ),
+    },
     title: 'Settings',
     intro: 'Fill these in once, and they apply to every listing.',
     delivery: 'Pickup and shipping',

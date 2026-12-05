@@ -1,6 +1,5 @@
-// Draws the demo account's sample photos: a flat illustration of each thing and a close-up of
-// its label, as JPEGs in public/demo/ (full size and thumbnail). Run with `node scripts/demo-images.mjs`
-// after changing the drawings; the files are committed.
+// Draws the demo sample photos into public/demo/. Run `node scripts/demo-images.mjs` after
+// changing the drawings; the output is committed.
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';

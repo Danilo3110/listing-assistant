@@ -1,5 +1,4 @@
-// `npm run db:seed`: creates the owner's account from .env. Everyone else joins with an invitation
-// link the owner makes in the app.
+// `npm run db:seed`: creates the owner's account from .env. Everyone else joins by invitation.
 import 'dotenv/config';
 import { randomUUID } from 'node:crypto';
 import { PrismaPg } from '@prisma/adapter-pg';
@@ -28,8 +27,7 @@ async function seedOwner() {
     },
   });
 
-  // Better Auth keeps the password hash on a "credential" account linked to the user,
-  // the same way its own sign-up does.
+  // Better Auth keeps the password hash on a linked "credential" account, as its sign-up does.
   const password = await hashPassword(ADMIN_PASSWORD);
   const account = await db.account.findFirst({
     where: { userId: user.id, providerId: 'credential' },

@@ -113,6 +113,11 @@
     text-wrap: balance;
   }
 
+  /* Edge's own reveal button, next to the one in PasswordInput. */
+  input::-ms-reveal {
+    display: none;
+  }
+
   :focus-visible {
     outline: 3px solid var(--color-accent);
     outline-offset: 2px;

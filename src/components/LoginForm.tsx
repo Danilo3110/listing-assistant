@@ -5,11 +5,12 @@ import { LoaderCircle, LogIn } from 'lucide-react';
 import { useI18n } from '@/i18n/client';
 import { signIn, type SignInState } from '@/lib/auth-actions';
 import DemoButton from './DemoButton';
+import PasswordInput from './PasswordInput';
 import { card, input, label, primaryButton } from './styles';
 
 const INITIAL_STATE: SignInState = { error: null, email: '' };
 
-/** `passwordChanged`: the owner's new-password link was just used. */
+/** `passwordChanged`: a new-password link was just used. */
 export default function LoginForm({ passwordChanged = false }: { passwordChanged?: boolean }) {
   const [state, formAction, pending] = useActionState(signIn, INITIAL_STATE);
   const { m } = useI18n();
@@ -46,10 +47,9 @@ export default function LoginForm({ passwordChanged = false }: { passwordChanged
         <label htmlFor="password" className={label}>
           {m.login.password}
         </label>
-        <input
+        <PasswordInput
           id="password"
           name="password"
-          type="password"
           autoComplete="current-password"
           required
           className={input}
@@ -75,7 +75,6 @@ export default function LoginForm({ passwordChanged = false }: { passwordChanged
   );
 }
 
-/** Under the sign-in form: the demo account for people who want to try the app. */
 export function DemoSignIn() {
   const { m } = useI18n();
   return (

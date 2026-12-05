@@ -13,17 +13,15 @@ import { db } from './db';
 import type { ItemFormValues } from './item';
 import { requireUser } from './session';
 
-// Everything the pages read. Each function starts with requireUser() and only ever looks at the
-// signed-in user's own items, so one owner never sees another's.
+// Page queries. Each one calls requireUser() and is scoped to that user's own items.
 
 export function isStatus(value: unknown): value is ItemStatus {
   return STATUS_KEYS.includes(value as ItemStatus);
 }
 
-// The JSON columns are written only through validateItem() and the agent API, both validated,
-// but they are still read defensively: a bad value is skipped instead of breaking the page.
+// JSON columns are validated on write but read defensively: a bad value is skipped, not thrown.
 
-/** Keys come back in the catalog's order (chest, shoulders, …): jsonb doesn't keep the saved order. */
+/** Returns keys in catalog order (chest, shoulders, …): jsonb doesn't keep insertion order. */
 export function readMeasurements(value: Prisma.JsonValue) {
   const result: Partial<Record<MeasurementKey, number>> = {};
   if (!value || typeof value !== 'object' || Array.isArray(value)) return result;
@@ -72,7 +70,7 @@ export async function getItemList(status?: ItemStatus) {
     where: { userId: user.id, ...(status ? { status } : {}) },
     orderBy: { createdAt: 'desc' },
     include: {
-      // FINAL sorts after ORIGINAL in the enum, so descending puts the listing's cover first.
+      // FINAL comes after ORIGINAL in the enum, so desc puts the listing cover first.
       photos: {
         orderBy: [{ kind: 'desc' }, { position: 'asc' }],
         take: 1,
@@ -108,7 +106,7 @@ export async function getStats() {
   return { counts, total, earned: sold._sum.soldPrice ?? 0 };
 }
 
-/** What the analytics are worked out from: every item with its market events. */
+/** Every item with its market events, for computeAnalytics. */
 export async function getAnalyticsItems(): Promise<AnalyticsItem[]> {
   const user = await requireUser();
   const items = await db.item.findMany({
@@ -137,7 +135,7 @@ export async function getItem(id: number) {
     include: {
       photos: {
         orderBy: { position: 'asc' },
-        select: { id: true, kind: true, position: true, width: true, height: true },
+        select: { id: true, kind: true, position: true, width: true, height: true, freedAt: true },
       },
       listing: true,
       events: {

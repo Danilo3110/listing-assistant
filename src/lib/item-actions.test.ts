@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createItem, saveListing, updateItem } from './item-actions';
+import { DEMO_NEW_ITEMS } from './demo';
+import { DEMO_SAMPLE_COUNT } from './demo-reset';
 import { emptyFormValues } from './item';
 import { db } from './db';
 import { removePhotos } from './photos';
@@ -9,7 +11,13 @@ import { removePhotos } from './photos';
 vi.mock('./db', () => ({
   db: {
     $transaction: vi.fn(),
-    item: { findFirst: vi.fn(), findUniqueOrThrow: vi.fn(), update: vi.fn(), create: vi.fn() },
+    item: {
+      findFirst: vi.fn(),
+      findUniqueOrThrow: vi.fn(),
+      update: vi.fn(),
+      create: vi.fn(),
+      count: vi.fn(),
+    },
     listing: { upsert: vi.fn() },
     photo: { update: vi.fn(), create: vi.fn() },
   },
@@ -223,5 +231,19 @@ describe('createItem', () => {
       photoError: 'demo',
     });
     expect(db.item.create).not.toHaveBeenCalled();
+  });
+
+  it('lets the demo account add a few items besides its samples', async () => {
+    const { requireUser } = await import('./session');
+    const demo = { id: 'demo', role: 'demo' } as never;
+    vi.mocked(requireUser).mockResolvedValueOnce(demo).mockResolvedValueOnce(demo);
+    vi.mocked(db.item.create).mockResolvedValue({ id: 30 } as never);
+    const values = { ...emptyFormValues(), name: 'Ranac' };
+
+    vi.mocked(db.item.count).mockResolvedValueOnce(DEMO_SAMPLE_COUNT + DEMO_NEW_ITEMS - 1);
+    expect(await createItem(values)).toEqual({ ok: true, id: 30 });
+    vi.mocked(db.item.count).mockResolvedValueOnce(DEMO_SAMPLE_COUNT + DEMO_NEW_ITEMS);
+    expect(await createItem(values)).toEqual({ ok: false, error: 'demoFull' });
+    expect(db.item.create).toHaveBeenCalledTimes(1);
   });
 });

@@ -4,6 +4,8 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { after } from 'next/server';
 import { MAX_PHOTOS } from './catalog';
+import { DEMO_NEW_ITEMS } from './demo';
+import { DEMO_SAMPLE_COUNT } from './demo-reset';
 import { db } from './db';
 import { statusAfterEdit, validateItem, type ItemErrors } from './item';
 import { validateListing, type ListingErrors, type ListingFormValues } from './listing';
@@ -12,15 +14,14 @@ import { requireUser } from './session';
 import { getStorage } from './storage';
 import { inspectUploads, removeStaleUploads, type StagedPhoto } from './uploads';
 
-// Server Actions can be called directly with a POST request, so every one of them checks the
-// session and that the item belongs to the signed-in user.
+// Server Actions are public POST endpoints: each one checks the session and item ownership.
 
 export type SaveItemResult =
   | { ok: true; id: number }
   | { ok: false; errors: ItemErrors }
-  | { ok: false; photoError: PhotoErrorCode };
+  | { ok: false; photoError: PhotoErrorCode }
+  | { ok: false; error: 'demoFull' };
 
-/** Checks the uploaded photos, or returns why one of them can't be used. */
 async function checkUploads(uploads: unknown, room: number) {
   if (!Array.isArray(uploads)) return { photos: null, error: 'badKey' as const };
   if (uploads.length > room) return { photos: null, error: 'tooMany' as const };
@@ -32,7 +33,7 @@ async function checkUploads(uploads: unknown, room: number) {
   }
 }
 
-/** Old uploads that were never saved are cleared after the response, so saving stays quick. */
+/** Clears stale unsaved uploads after the response, so saving stays fast. */
 function cleanUpLater() {
   after(() => removeStaleUploads().catch((error) => console.error('Upload cleanup failed', error)));
 }
@@ -52,7 +53,7 @@ async function ownedItem(id: number) {
   return item;
 }
 
-/** Saves a new item with the photos uploaded while the form was filled in, in that order. */
+/** Creates an item and registers its staged uploads, in order. */
 export async function createItem(
   values: unknown,
   uploads: StagedPhoto[] = [],
@@ -60,7 +61,11 @@ export async function createItem(
   const user = await requireUser();
   const { data, errors } = validateItem(values);
   if (!data) return { ok: false, errors };
-  if (user.role === 'demo' && uploads.length > 0) return { ok: false, photoError: 'demo' };
+  if (user.role === 'demo') {
+    if (uploads.length > 0) return { ok: false, photoError: 'demo' };
+    const count = await db.item.count({ where: { userId: user.id } });
+    if (count >= DEMO_SAMPLE_COUNT + DEMO_NEW_ITEMS) return { ok: false, error: 'demoFull' };
+  }
   const { photos, error } = await checkUploads(uploads, MAX_PHOTOS);
   if (!photos) return { ok: false, photoError: error };
 
@@ -74,14 +79,14 @@ export async function createItem(
     },
     select: { id: true },
   });
-  cleanUpLater();
+  if (photos.length > 0) cleanUpLater();
   revalidatePath('/items');
   return { ok: true, id: item.id };
 }
 
 /**
- * Saves the fields and the photos: the ones the owner kept, in the order they are shown, then the
- * new uploads. Photos left out of `keptPhotoIds` are deleted.
+ * Saves fields and photos: kept photos in `keptPhotoIds` order, then new uploads. Original photos
+ * missing from `keptPhotoIds` are deleted.
  */
 export async function updateItem(
   id: number,
@@ -122,12 +127,16 @@ export async function updateItem(
       },
     },
   });
-  const removed = originals.filter((photo) => !keptPhotoIds.includes(photo.id));
-  const kept = keptPhotoIds.filter((photoId) => originals.some((photo) => photo.id === photoId));
-  const { photos: added, error } = await checkUploads(uploads, MAX_PHOTOS - kept.length);
+  // A retried save can resend uploads the first attempt already saved: those count as kept.
+  const saved = new Map(originals.map((photo) => [photo.pathname, photo.id]));
+  const keptIds = [...keptPhotoIds, ...uploads.flatMap((upload) => saved.get(upload.full) ?? [])];
+  const fresh = uploads.filter((upload) => !saved.has(upload.full));
+  const removed = originals.filter((photo) => !keptIds.includes(photo.id));
+  const kept = keptIds.filter((photoId) => originals.some((photo) => photo.id === photoId));
+  const { photos: added, error } = await checkUploads(fresh, MAX_PHOTOS - kept.length);
   if (!added) return { ok: false, photoError: error };
 
-  // Saving without real changes keeps a finished listing as it is.
+  // A save without real changes keeps the listing current.
   const changed = removed.length > 0 || added.length > 0 || !sameData(current, data);
 
   await removePhotos(removed);
@@ -151,22 +160,27 @@ export async function updateItem(
   return { ok: true, id };
 }
 
-/**
- * Fields that don't change the listing's text: the estimate and the lowest price only guide the
- * pricing, and "fixed price" and "exchange" are ticked in KP's form, not written in the text.
- */
+/** Fields that don't affect the listing text: price guidance and KP form checkboxes. */
 const NOT_IN_TEXT = new Set(['priceEstimate', 'minPrice', 'priceFixed', 'exchange']);
+
+/** JSON with sorted keys: jsonb hands objects back in its own key order. */
+function stableJson(value: unknown) {
+  return JSON.stringify(value, (_key, part: unknown) =>
+    part && typeof part === 'object' && !Array.isArray(part)
+      ? Object.fromEntries(Object.entries(part).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : part,
+  );
+}
 
 function sameData(saved: Record<string, unknown>, next: Record<string, unknown>) {
   return Object.keys(next)
     .filter((key) => !NOT_IN_TEXT.has(key))
-    .every((key) => JSON.stringify(saved[key]) === JSON.stringify(next[key]));
+    .every((key) => stableJson(saved[key]) === stableJson(next[key]));
 }
 
 export async function deleteItem(id: number) {
   await ownedItem(id);
-  // The owner's photos stay where they were uploaded. Listing photos and zips are in the item's
-  // folder.
+  // Originals stay under uploads/, so they go by key; listing photos and zips by folder.
   const photos = await db.photo.findMany({
     where: { itemId: id },
     select: { id: true, pathname: true, thumbPathname: true },
@@ -180,10 +194,7 @@ export async function deleteItem(id: number) {
 
 export type SaveListingResult = { ok: true } | { ok: false; errors: ListingErrors };
 
-/**
- * The owner writes the listing, or edits the one written for them. Their wording is marked, so
- * processing the item again builds on it instead of replacing it.
- */
+/** Saves the owner's listing text as ownerEdited, so reprocessing keeps their wording. */
 export async function saveListing(
   id: number,
   values: ListingFormValues,

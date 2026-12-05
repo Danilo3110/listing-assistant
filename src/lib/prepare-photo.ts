@@ -1,15 +1,12 @@
 import { upload } from '@vercel/blob/client';
 import type { StagedPhoto } from './uploads';
 
-// Runs in the browser. Each photo is prepared once when it's picked: a copy of at most 3000 px at
-// JPEG quality 0.92 (about half the bytes of a phone photo, still sharp enough to read every
-// label and to edit for the listing, and without GPS or other metadata) and a 480 px thumbnail.
-// Both are uploaded right away, while the owner fills in the rest of the form.
+// Browser only. Each picked photo becomes a JPEG of at most 2048 px (labels stay readable, no
+// metadata) plus a 480 px thumbnail, uploaded while the owner fills in the rest of the form.
 
-export const PHOTO_SIDE = 3000;
-export const PHOTO_QUALITY = 0.92;
+export const PHOTO_SIDE = 2048;
+export const PHOTO_QUALITY = 0.88;
 export const THUMB_SIDE = 480;
-/** At most this many photos upload at the same time. */
 export const PARALLEL_UPLOADS = 3;
 
 export type PreparedPhoto = { photo: Blob; thumb: Blob; previewUrl: string };
@@ -18,7 +15,7 @@ export type { StagedPhoto };
 /** The browser can't open the file (e.g. HEIC outside Safari). */
 export class PhotoFormatError extends Error {}
 
-/** The upload failed. `code` is a PhotoErrorCode when the app gave one. */
+/** `code` is a PhotoErrorCode when the server sent one. */
 export class UploadError extends Error {
   constructor(readonly code: string | null) {
     super(`Upload failed: ${code ?? 'unknown'}`);
@@ -85,10 +82,7 @@ function toJpeg(source: Source, maxSide: number, quality: number) {
   });
 }
 
-/**
- * Every photo becomes a JPEG of at most 3000 px, also HEIC that Safari can open. Drawing it on a
- * canvas turns it upright and leaves the metadata (GPS, camera) behind.
- */
+/** Drawing on a canvas applies the EXIF orientation and drops metadata (GPS, camera). */
 export async function preparePhoto(file: File): Promise<PreparedPhoto> {
   const source = await decode(file);
   try {
@@ -100,7 +94,7 @@ export async function preparePhoto(file: File): Promise<PreparedPhoto> {
   }
 }
 
-/** A random hex id. crypto.randomUUID() is missing on plain http (a phone on the dev server). */
+/** crypto.randomUUID() is missing on plain http (a phone on the dev server). */
 function randomId() {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
@@ -114,7 +108,6 @@ type StageOptions = {
   signal?: AbortSignal;
 };
 
-/** Uploads a prepared photo and its thumbnail. Saving the item registers them. */
 export async function stagePhoto(
   prepared: PreparedPhoto,
   { direct, onProgress, signal }: StageOptions,
@@ -157,8 +150,7 @@ export async function stagePhoto(
   return (await response.json()) as StagedPhoto;
 }
 
-/** Deletes uploads of photos the owner removed before saving. Best effort: a day-old cleanup
- *  catches whatever this misses. */
+/** Best effort: the stale-upload cleanup catches whatever this misses. */
 export function discardStaged(staged: StagedPhoto[]) {
   if (staged.length === 0) return;
   const keys = staged.flatMap(({ full, thumb }) => [full, thumb]);

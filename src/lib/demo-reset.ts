@@ -10,9 +10,8 @@ import { DEMO_EMAIL, DEMO_NAME, DEMO_PASSWORD, DEMO_PREFIX } from './demo';
 import { dayValue, soldFields, statusFromEvents, today } from './market';
 import { getStorage } from './storage';
 
-// Puts the demo account back as it was: the same sample items in every status, with sales
-// history dated relative to today, so the analytics always have something to show. Runs every
-// night on the first visit (see requireUser) and when the owner asks for it.
+// Restores the demo account: sample items in every status, with history dated relative to today
+// so the analytics always have data. Runs on the first visit each day and on the owner's request.
 
 type Sample = {
   photo: string;
@@ -37,7 +36,7 @@ type Sample = {
   /** [type, days before today, price]. */
   events?: [EventType, number, number?][];
   postings?: Platform[];
-  /** Listing photos (cropped and corrected) too, not only the owner's. */
+  /** Also create FINAL (listing) photos. */
   finals?: boolean;
 };
 
@@ -238,6 +237,8 @@ const SAMPLES: Sample[] = [
   },
 ];
 
+export const DEMO_SAMPLE_COUNT = SAMPLES.length;
+
 const PHOTO_COUNT = 2;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -245,12 +246,12 @@ function sampleFiles(sample: Sample) {
   return Array.from({ length: PHOTO_COUNT }, (_, index) => `${sample.photo}-${index + 1}`);
 }
 
-/** The listing photos are copies under their own keys: a stored file belongs to one photo. */
+/** FINAL photos need their own copies: Photo.pathname is unique. */
 const finalName = (name: string) => `final-${name}`;
 
 /**
- * Copies the sample photos from public/demo into the photo storage once. On Vercel the public
- * folder isn't part of the function, so they're fetched from the site itself instead.
+ * Copies public/demo into storage once. On Vercel public/ isn't in the function bundle, so the
+ * files are fetched from the site instead.
  */
 async function copySamplePhotos(origin: string) {
   const storage = getStorage();
@@ -279,7 +280,7 @@ async function copySamplePhotos(origin: string) {
   }
 }
 
-/** The demo user with the public password, created when it doesn't exist yet. */
+/** Finds or creates the demo user and resets its password to the public one. */
 async function demoUser() {
   const password = await hashPassword(DEMO_PASSWORD);
   const existing = await db.user.findUnique({
@@ -343,7 +344,7 @@ export async function resetDemo(origin: string, now = new Date()) {
   const day = today(now);
   const daysAgo = (days: number) => new Date(day.getTime() - days * DAY_MS);
 
-  // Zips made for yesterday's items live in their folders. The sample photos stay (removePhotos).
+  // Item folders hold old zips. Sample photos live under demo/ and stay.
   const old = await db.item.findMany({ where: { userId }, select: { id: true } });
   const storage = getStorage();
   await Promise.all(old.map((item) => storage.removeFolder(`items/${item.id}/`)));
@@ -409,8 +410,8 @@ export async function resetDemo(origin: string, now = new Date()) {
 }
 
 /**
- * Resets the demo account on its first visit of a new day (in Serbia). Of two visits at the same
- * moment only one resets: the other sees demoResetAt already changed.
+ * Resets on the first visit of a new Belgrade day. The conditional update lets only one of two
+ * concurrent visits run it.
  */
 export async function resetDemoIfDue(userId: string, origin: string, now = new Date()) {
   const user = await db.user.findUnique({ where: { id: userId }, select: { demoResetAt: true } });
@@ -421,5 +422,12 @@ export async function resetDemoIfDue(userId: string, origin: string, now = new D
     where: { id: userId, role: 'demo', demoResetAt: last },
     data: { demoResetAt: now },
   });
-  if (count === 1) await resetDemo(origin, now);
+  if (count === 0) return;
+  try {
+    await resetDemo(origin, now);
+  } catch (error) {
+    // Unclaim the day, so the next visit tries again.
+    await db.user.update({ where: { id: userId }, data: { demoResetAt: last } });
+    throw error;
+  }
 }

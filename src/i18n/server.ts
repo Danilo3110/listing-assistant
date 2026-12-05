@@ -15,7 +15,6 @@ import { createTranslator } from './translator';
 
 export const MESSAGES: Record<Locale, Messages> = { sr, en };
 
-/** The language picked with the switcher, or else the browser's preferred one. */
 export const getLocale = cache(async (): Promise<Locale> => {
   const saved = (await cookies()).get(LOCALE_COOKIE)?.value;
   if (isLocale(saved)) return saved;

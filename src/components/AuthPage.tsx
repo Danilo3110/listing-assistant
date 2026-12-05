@@ -2,7 +2,7 @@ import Logo from './Logo';
 import Preferences from './Preferences';
 import { getTheme } from '@/i18n/server';
 
-/** The centred card layout of the sign-in, invitation and new-password pages. */
+/** Centred card layout for the sign-in, invitation and new-password pages. */
 export default async function AuthPage({ children }: { children: React.ReactNode }) {
   const theme = await getTheme();
   return (

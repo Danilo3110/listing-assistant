@@ -1,5 +1,3 @@
-// Absolute address of the app. On Vercel the production domain is known automatically,
-// locally it falls back to the dev server.
 export const SITE_URL =
   process.env.SITE_URL ??
   (process.env.VERCEL_PROJECT_PRODUCTION_URL

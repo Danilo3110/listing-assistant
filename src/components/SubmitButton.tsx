@@ -6,8 +6,7 @@ import { LoaderCircle } from 'lucide-react';
 
 type Props = { className: string; children: ReactNode; name?: string; value?: string };
 
-// useFormStatus reads the state of the <form> around it, so a server-rendered form
-// gets a "saving" state without becoming a Client Component itself.
+// useFormStatus gives a server-rendered form a pending state without making it a Client Component.
 export default function SubmitButton({ className, children, name, value }: Props) {
   const { pending } = useFormStatus();
   return (

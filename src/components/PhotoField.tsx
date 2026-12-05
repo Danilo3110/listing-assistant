@@ -7,10 +7,7 @@ import { MAX_PHOTOS, type CategoryGroup } from '@/lib/catalog';
 import type { PreparedPhoto, StagedPhoto } from '@/lib/prepare-photo';
 import { card, hint } from './styles';
 
-/**
- * A photo in the form. New ones are prepared, then uploaded in the background right away:
- * saving the item only registers what is already uploaded.
- */
+/** New photos upload in the background once prepared; saving the item only registers them. */
 export type FormPhoto =
   | { key: string; kind: 'existing'; id: string }
   | { key: string; kind: 'new'; state: 'preparing' }
@@ -84,7 +81,7 @@ export default function PhotoField({
           setDragging(false);
           if (!disabled && !full && !lockedNote) handleFiles(event.dataTransfer.files);
         }}
-        className={`flex cursor-pointer items-center gap-4 rounded-2xl border-2 border-dashed p-4 transition has-disabled:cursor-not-allowed has-disabled:opacity-60 ${
+        className={`flex cursor-pointer items-center gap-4 rounded-2xl border-2 border-dashed p-4 transition has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent has-disabled:cursor-not-allowed has-disabled:opacity-60 ${
           dragging
             ? 'border-primary bg-primary-soft'
             : 'border-line-strong bg-paper hover:border-primary'

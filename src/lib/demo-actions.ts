@@ -11,7 +11,7 @@ import { resetDemo } from './demo-reset';
 import { requestOrigin } from './origin';
 import { requireUser } from './session';
 
-/** The owner creates the demo account, or puts its sample items back right away. */
+/** Owner only: creates the demo account or resets it now. */
 export async function resetDemoNow() {
   const user = await requireUser();
   if (user.role !== 'owner') notFound();
@@ -19,7 +19,7 @@ export async function resetDemoNow() {
   revalidatePath('/users');
 }
 
-/** "Try the demo": signs in to the demo account without typing its public password. */
+/** "Try the demo": signs in without typing the public password. */
 export async function signInDemo(): Promise<SignInState> {
   const demo = await db.user.findUnique({ where: { email: DEMO_EMAIL }, select: { role: true } });
   if (demo?.role !== 'demo') return { error: 'demo', email: '' };

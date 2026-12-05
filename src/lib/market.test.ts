@@ -8,6 +8,7 @@ import {
   parseAmount,
   parseDay,
   soldFields,
+  statusSince,
   statusBeforeMarket,
   statusFromEvents,
   today,
@@ -51,6 +52,18 @@ describe('statusFromEvents', () => {
     expect(statusBeforeMarket({ hasListing: true, listingOutdated: false })).toBe('READY');
     expect(statusBeforeMarket({ hasListing: true, listingOutdated: true })).toBe('WAITING');
     expect(statusBeforeMarket({ hasListing: false, listingOutdated: false })).toBe('WAITING');
+  });
+});
+
+describe('statusSince', () => {
+  it('dates the status from the step that set it, not from a later price change', () => {
+    const events = [
+      event('POSTED', '2026-11-01', 5000),
+      event('PAUSED', '2026-11-10'),
+      event('PRICE', '2026-11-12', 4500),
+    ];
+    expect(statusSince(events)).toEqual(day('2026-11-10'));
+    expect(statusSince([])).toBeNull();
   });
 });
 

@@ -3,8 +3,6 @@ import { sr } from '@/i18n/messages/sr';
 import { LOGO_COLORS } from '@/lib/logo';
 import { SITE_NAME } from '@/lib/site';
 
-// Lets the app be added to a phone's home screen and open without the browser's bars. Opens on
-// the items list; visitors without a session land on the sign-in page from there.
 export default function manifest(): MetadataRoute.Manifest {
   return {
     name: SITE_NAME,

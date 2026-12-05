@@ -10,7 +10,7 @@ import {
   LOGO_TRANSFORM,
 } from '@/lib/logo';
 
-/** The app's logo mark: the same drawing as the favicon and the home-screen icon. */
+/** Same drawing as the favicon and the home-screen icon. */
 export default function LogoMark({ className }: { className?: string }) {
   return (
     <svg

@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Users } from 'lucide-react';
 import SettingsForm from '@/components/SettingsForm';
+import StorageMeter from '@/components/StorageMeter';
+import TwoFactorCard from '@/components/TwoFactorCard';
 import { card, ghostButton } from '@/components/styles';
 import { getI18n } from '@/i18n/server';
 import { getSettings } from '@/lib/items';
@@ -19,6 +21,8 @@ export default async function SettingsPage() {
       <h1 className="text-[1.7rem]">{m.settings.title}</h1>
       <p className="mt-1 mb-5 text-muted">{m.settings.intro}</p>
       <SettingsForm values={settings} />
+      {user.role !== 'demo' && <TwoFactorCard enabled={user.twoFactorEnabled === true} />}
+      {user.role === 'owner' && <StorageMeter />}
       {user.role === 'owner' && (
         <section
           className={`${card} mt-5 flex flex-wrap items-center justify-between gap-4`}

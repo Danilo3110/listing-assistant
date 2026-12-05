@@ -10,7 +10,7 @@ import { iconButton } from './styles';
 const THEME_ICONS = { system: Monitor, light: Sun, dark: Moon };
 const YEAR_SECONDS = 60 * 60 * 24 * 365;
 
-/** Switches the theme at once and keeps it in a cookie, so the server renders it next time. */
+/** Applies the theme now and saves it in a cookie so the server renders it next time. */
 function applyTheme(theme: Theme) {
   const root = document.documentElement;
   if (theme === 'system') delete root.dataset.theme;
@@ -18,7 +18,7 @@ function applyTheme(theme: Theme) {
   document.cookie = `${THEME_COOKIE}=${theme}; path=/; max-age=${YEAR_SECONDS}; samesite=lax`;
 }
 
-/** Language (SR / EN) and theme (device, light, dark), for the header. */
+/** Language and theme switchers for the header. */
 export default function Preferences({ theme: savedTheme }: { theme: Theme }) {
   const { locale, m } = useI18n();
   const [theme, setTheme] = useState(savedTheme);

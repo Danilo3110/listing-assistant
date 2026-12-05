@@ -2,18 +2,15 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import type { Prisma } from '@/generated/prisma/client';
 
-// The listings are written outside the app, by an AI agent in a chat (`npm run agent`).
-// That script talks to /api/agent/* with a bearer token from the AGENT_TOKEN variable.
+// Listings are written outside the app by an AI agent (`npm run agent`), which calls
+// /api/agent/* with AGENT_TOKEN as a bearer token.
 
-/**
- * The agent works on the owner's items only. People the owner invited write their listings in
- * the app themselves, so their items and photos are never sent to the agent.
- */
+/** Owner's items only: invited users' items and photos are never sent to the agent. */
 export const AGENT_ITEMS = { user: { role: 'owner' } } satisfies Prisma.ItemWhereInput;
 
 const MIN_TOKEN_LENGTH = 32;
 
-/** True when the request carries the agent token. Compared in constant time. */
+/** Constant-time check of the bearer token. */
 export function isAgentRequest(request: Request, expected = process.env.AGENT_TOKEN) {
   if (!expected || expected.length < MIN_TOKEN_LENGTH) return false;
   const match = /^Bearer\s+(\S+)$/.exec(request.headers.get('authorization') ?? '');

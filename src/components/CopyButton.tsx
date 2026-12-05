@@ -1,17 +1,17 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { useI18n } from '@/i18n/client';
 
-/** The Clipboard API only works on https (and localhost), so plain http falls back to execCommand. */
+// The Clipboard API needs a secure context (https or localhost); plain http uses execCommand.
 async function copyToClipboard(text: string) {
   if (window.isSecureContext && navigator.clipboard) {
     try {
       await navigator.clipboard.writeText(text);
       return true;
     } catch {
-      // fall through to the older way
+      // use the fallback below
     }
   }
   const area = document.createElement('textarea');
@@ -32,14 +32,16 @@ async function copyToClipboard(text: string) {
   return copied;
 }
 
-/** One tap copies the text, ready to paste into the ad. */
 export default function CopyButton({ text, label }: { text: string; label?: string }) {
   const { m } = useI18n();
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
 
   async function copy() {
     setState((await copyToClipboard(text)) ? 'copied' : 'failed');
-    setTimeout(() => setState('idle'), 2200);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setState('idle'), 2200);
   }
 
   return (

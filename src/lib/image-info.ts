@@ -1,6 +1,5 @@
-// Reads the type and size of an uploaded image from its first bytes, without an image library.
-// The browser resizes photos to JPEG before uploading, but anything sent to the server is
-// checked again here: only real JPEG, PNG and WebP files are stored.
+// Reads image type and size from the first bytes, without an image library. Uploads are checked
+// again here, so only real JPEG, PNG and WebP files get stored.
 
 export type ImageInfo = {
   type: 'image/jpeg' | 'image/png' | 'image/webp';
@@ -10,7 +9,7 @@ export type ImageInfo = {
 
 function jpegSize(bytes: Uint8Array): { width: number; height: number } | null {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  let offset = 2; // after the FF D8 start marker
+  let offset = 2; // skip the FF D8 start marker
   while (offset + 9 < bytes.length) {
     if (bytes[offset] !== 0xff) return null;
     const marker = bytes[offset + 1];

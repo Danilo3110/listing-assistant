@@ -13,9 +13,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-// No session read before the header: it only needs cookies for the language and theme, so it
-// shows right away while the page streams in behind loading.tsx. Each page checks the session
-// itself; the demo strip streams in on its own.
+// No session read here, so the header renders at once; each page checks the session itself.
 export default async function AppLayout({ children }: LayoutProps<'/'>) {
   const [{ m }, theme] = await Promise.all([getI18n(), getTheme()]);
   return (

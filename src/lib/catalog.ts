@@ -1,10 +1,9 @@
 import type { Category, Condition, Fit, ItemStatus } from '@/generated/prisma/enums';
 
-// Everything the app knows about the things it sells: kinds, measurements, features, and how they
-// map to the fields of the KupujemProdajem posting form. Labels live in src/i18n/messages.
-// Only type imports from Prisma, so this file is safe to use in Client Components.
+// Categories, measurements and features, and how they map to KupujemProdajem (KP) form fields.
+// Labels live in src/i18n/messages. Type-only Prisma imports keep it safe for Client Components.
 
-/** KupujemProdajem takes up to 15 photos per ad. */
+/** KP's photo limit per ad. */
 export const MAX_PHOTOS = 15;
 
 export const MEASUREMENT_KEYS = [
@@ -38,7 +37,7 @@ export function measurementUnit(key: MeasurementKey): 'cm' | 'l' {
   return key === 'volume' ? 'l' : 'cm';
 }
 
-/** Quick ticks in the form: things buyers ask about that photos don't always show. */
+/** Form checkboxes for things buyers ask about that photos don't always show. */
 export const FEATURE_KEYS = [
   'waterproof',
   'windproof',
@@ -102,7 +101,7 @@ type CategoryInfo = GroupDefaults & {
   group: CategoryGroup;
   measurements: readonly MeasurementKey[];
   features: readonly FeatureKey[];
-  /** Where this kind of thing usually goes on KP. The listing can pick another one. */
+  /** Default KP category; a listing may pick another. */
   kpCategory: string | null;
 };
 
@@ -306,7 +305,6 @@ export const KP_CONDITIONS: Record<Condition, string> = {
   WORN_EXCELLENT: 'Korišćeno (polovno)',
 };
 
-/** How the thing fits compared to the size on its label. */
 export const FIT_KEYS: [Fit, ...Fit[]] = ['TRUE_TO_SIZE', 'RUNS_SMALL', 'RUNS_LARGE'];
 
 /** KP shows letter sizes with the European number next to them, and has no XS. */
@@ -449,7 +447,7 @@ const KP_MATERIALS: Record<KpList, readonly string[]> = {
   ],
 };
 
-/** Other words people and labels use for a KP material. */
+/** Synonyms, including English label terms, for KP materials. */
 const MATERIAL_ALIASES: Record<string, string[]> = {
   'Pamuk (Cotton)': ['pamuk'],
   Pamuk: ['cotton'],
@@ -510,11 +508,11 @@ function findOptions(
   return options.filter((option) => found.has(option));
 }
 
-/** "Crna" also matches "crni" (a backpack), "crne" (shoes) and "tamnoplava" matches "Plava". */
+/** "Crna" also matches "crni" (a backpack), "crne" (shoes), "sa crnim"; "tamnoplava" is "Plava". */
 function colorForms(color: string) {
   if (INVARIABLE_COLORS.has(color)) return [color];
   const stem = color.slice(0, -1);
-  return ['a', 'i', 'o', 'e'].flatMap((ending) => [
+  return ['a', 'i', 'o', 'e', 'im', 'om'].flatMap((ending) => [
     stem + ending,
     `tamno${stem}${ending}`,
     `svetlo${stem}${ending}`,
@@ -527,7 +525,7 @@ function materialForms(material: string) {
   return [...names, ...(MATERIAL_ALIASES[material] ?? [])];
 }
 
-/** KP's colour choices for "crna sa sivim" -> ["Crna", "Siva"]. Empty when none is named. */
+/** KP colour choices named in free text: "crna, sive" -> ["Crna", "Siva"]. */
 export function kpColors(color: string | null) {
   return color ? findOptions(color, KP_COLORS, colorForms) : [];
 }

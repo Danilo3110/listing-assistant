@@ -1,27 +1,32 @@
 import { handleUpload, type HandleUploadBody } from '@vercel/blob/client';
-import { MAX_PHOTO_BYTES, MAX_THUMB_BYTES, PHOTO_TYPES, PhotoError } from '@/lib/photos';
+import {
+  ensureRoom,
+  MAX_PHOTO_BYTES,
+  MAX_THUMB_BYTES,
+  PHOTO_TYPES,
+  PhotoError,
+} from '@/lib/photos';
 import { getUser } from '@/lib/session';
 import { usesBlob } from '@/lib/storage';
 import { isStagedKey } from '@/lib/uploads';
 
-// Gives the browser a short-lived token to upload one photo or thumbnail straight to Vercel Blob,
-// so photos don't have to fit in a function request. Only for a signed-in user (not the demo), only to a
-// random key under uploads/, only images. Saving the item registers the upload.
+// Short-lived token for a direct browser upload to Blob, bypassing the 4.5 MB function limit.
+// Signed-in non-demo users only, images only, random keys under uploads/.
 export async function POST(request: Request) {
   if (!usesBlob()) return Response.json({ error: 'Direct uploads are off.' }, { status: 404 });
-  const body = (await request.json()) as HandleUploadBody;
+  const user = await getUser();
+  if (!user) return Response.json({ error: 'badKey' }, { status: 401 });
+  // The demo account is public, so it can't store files.
+  if (user.role === 'demo') return Response.json({ error: 'demo' }, { status: 403 });
 
   try {
     const result = await handleUpload({
-      body,
+      body: (await request.json()) as HandleUploadBody,
       request,
       onBeforeGenerateToken: async (pathname) => {
-        const user = await getUser();
-        if (!user) throw new PhotoError('badKey');
-        // The demo account is public, so it can't store files.
-        if (user.role === 'demo') throw new PhotoError('demo');
         const thumb = isStagedKey(pathname, 'thumb');
         if (!thumb && !isStagedKey(pathname, 'full')) throw new PhotoError('badKey');
+        await ensureRoom();
         return {
           allowedContentTypes: PHOTO_TYPES,
           maximumSizeInBytes: thumb ? MAX_THUMB_BYTES : MAX_PHOTO_BYTES,
@@ -32,7 +37,24 @@ export async function POST(request: Request) {
     });
     return Response.json(result);
   } catch (error) {
-    const code = error instanceof PhotoError ? error.code : 'badKey';
-    return Response.json({ error: code }, { status: code === 'demo' ? 403 : 400 });
+    if (error instanceof PhotoError) {
+      return Response.json({ error: error.code }, { status: error.status });
+    }
+    if (error instanceof SyntaxError) return Response.json({ error: 'badKey' }, { status: 400 });
+    throw error;
   }
+}
+
+/** Why a token would be refused now. The Blob client only reports that it failed. */
+export async function GET() {
+  const user = await getUser();
+  if (!user) return Response.json({ error: 'badKey' }, { status: 401 });
+  if (user.role === 'demo') return Response.json({ error: 'demo' });
+  try {
+    await ensureRoom();
+  } catch (error) {
+    if (error instanceof PhotoError) return Response.json({ error: error.code });
+    throw error;
+  }
+  return Response.json({ error: null });
 }

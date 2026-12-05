@@ -51,9 +51,12 @@ type Props = {
   hasListing: boolean;
   listingPrice: number | null;
   createdAt: Date;
+  updatedAt: Date;
+  /** When the listing was last saved, by the agent or the owner. */
+  listingAt: Date | null;
   events: PanelEvent[];
   postings: PanelPosting[];
-  /** Today in Serbia, "2026-12-05", worked out on the server so both sides agree. */
+  /** Today in Belgrade as "2026-12-05", computed on the server so server and client agree. */
   today: string;
 };
 
@@ -119,26 +122,24 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
   );
 }
 
-/**
- * The item's life on the market: when it was added, posted and sold, the price now, the steps the
- * owner can take next (each with a day, today by default), the ads with their links and the
- * history, where the last step can be taken back.
- */
+/** The item on the market: key dates and prices, next steps, ads, and a history with undo. */
 export default function MarketPanel({
   itemId,
   status,
   hasListing,
   listingPrice,
   createdAt,
+  updatedAt,
+  listingAt,
   events,
   postings,
   today,
 }: Props) {
-  const { m, format, plural, price, date } = useI18n();
+  const { m, format, plural, price, date, dateTime } = useI18n();
   const [open, setOpen] = useState<EventType | null>(null);
   const [day, setDay] = useState(today);
   const [amount, setAmount] = useState('');
-  // Ticked places and the link typed for each.
+  // Selected platforms, each with its ad link.
   const [places, setPlaces] = useState<Partial<Record<Platform, string>>>({});
   const action = useMarketAction();
 
@@ -190,9 +191,11 @@ export default function MarketPanel({
   return (
     <div className="grid gap-5">
       <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-[0.95rem] sm:grid-cols-3">
-        <Fact label={m.market.added}>{date(createdAt)}</Fact>
-        {posted && <Fact label={m.market.posted}>{date(posted)}</Fact>}
-        {sold && <Fact label={m.market.sold}>{date(sold.date)}</Fact>}
+        <Fact label={m.market.added}>{dateTime(createdAt, { long: true })}</Fact>
+        <Fact label={m.market.updated}>{dateTime(updatedAt, { long: true })}</Fact>
+        {listingAt && <Fact label={m.market.written}>{dateTime(listingAt, { long: true })}</Fact>}
+        {posted && <Fact label={m.market.posted}>{date(posted, { withWeekday: true })}</Fact>}
+        {sold && <Fact label={m.market.sold}>{date(sold.date, { withWeekday: true })}</Fact>}
         {days !== null && <Fact label={m.market.onSale}>{plural(m.market.days, days)}</Fact>}
         {sold
           ? sold.price !== null && (
@@ -341,10 +344,10 @@ export default function MarketPanel({
                 </button>
               )}
             </div>
-            <Alert error={action.error} failed={action.failed} />
           </div>
         )
       )}
+      {!open && <Alert error={action.error} failed={action.failed} />}
 
       {(postings.length > 0 || ON_MARKET.includes(status)) && (
         <Postings itemId={itemId} postings={postings} />
@@ -384,7 +387,6 @@ export default function MarketPanel({
   );
 }
 
-/** The places the item is advertised on, with links to the ads. */
 function Postings({ itemId, postings }: { itemId: number; postings: PanelPosting[] }) {
   const { m, format } = useI18n();
   const [editing, setEditing] = useState<number | 'new' | null>(null);

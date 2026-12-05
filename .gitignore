@@ -16,3 +16,5 @@ Thumbs.db
 .data/
 # Items downloaded by `npm run agent -- pull` for processing.
 work/
+# The owner's data and photos saved by `npm run agent -- backup`.
+backups/

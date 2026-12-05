@@ -1,10 +1,10 @@
-// The public demo account. Its sign-in is published on purpose (README and the sign-in page), so
-// people can try the app: it can change everything except photos, and its sample items are put
-// back every night (src/lib/demo-reset.ts).
+// Public demo account: the password is published on purpose. No photo uploads; reset nightly.
 
 export const DEMO_EMAIL = 'demo@oglas-studio.example';
 export const DEMO_PASSWORD = 'probaj-demo';
 export const DEMO_NAME = 'Demo';
 
-/** Sample photos are shared by every reset: they live under this prefix and are never deleted. */
+/** Shared sample photos live under this prefix and are never deleted. */
 export const DEMO_PREFIX = 'demo/';
+/** Items the demo account may add on top of its samples. */
+export const DEMO_NEW_ITEMS = 4;

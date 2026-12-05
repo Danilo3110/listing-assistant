@@ -15,6 +15,21 @@ export function createTranslator(locale: Locale, messages: Messages) {
   const whole = new Intl.NumberFormat(intl, { maximumFractionDigits: 0 });
   const decimal = new Intl.NumberFormat(intl, { maximumFractionDigits: 1 });
   const rules = new Intl.PluralRules(intl);
+  // Days are shown as they are in Serbia, where the owner is.
+  const day = new Intl.DateTimeFormat(intl, {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'Europe/Belgrade',
+  });
+  const shortMonth = new Intl.DateTimeFormat(intl, { month: 'short', timeZone: 'UTC' });
+  const longMonth = new Intl.DateTimeFormat(intl, {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+  const compact = new Intl.NumberFormat(intl, { notation: 'compact', maximumFractionDigits: 1 });
+  const percent = new Intl.NumberFormat(intl, { style: 'percent', maximumFractionDigits: 0 });
 
   /** "Slika {number}" + { number: 2 } -> "Slika 2". Unknown placeholders are left as they are. */
   function format(template: string, values: Values = {}) {
@@ -52,6 +67,31 @@ export function createTranslator(locale: Locale, messages: Messages) {
     /** 60.5 -> "60,5" in Serbian, "60.5" in English. */
     cm(value: number) {
       return decimal.format(value);
+    },
+
+    /** "5. decembar 2026." in Serbian, "5 December 2026" in English. */
+    date(value: Date) {
+      return day.format(value);
+    },
+
+    /** A month of a chart, from "2026-12": "dec" in Serbian, "Dec" in English. */
+    month(value: string) {
+      return shortMonth.format(new Date(`${value}-01T00:00:00Z`));
+    },
+
+    /** "2026-12" -> "decembar 2026." in Serbian, "December 2026" in English. */
+    monthYear(value: string) {
+      return longMonth.format(new Date(`${value}-01T00:00:00Z`));
+    },
+
+    /** Axis ticks: 12500 -> "12,5 hilj." in Serbian, "12.5K" in English. */
+    compact(value: number) {
+      return value < 10_000 ? whole.format(value) : compact.format(value);
+    },
+
+    /** 0.12 -> "12%". */
+    percent(value: number) {
+      return percent.format(value);
     },
   };
 }

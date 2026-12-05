@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { changeStatus, saveListing, updateItem } from './item-actions';
+import { createItem, saveListing, updateItem } from './item-actions';
 import { emptyFormValues } from './item';
 import { db } from './db';
 import { removePhotos } from './photos';
@@ -11,13 +11,29 @@ vi.mock('./db', () => ({
     $transaction: vi.fn(),
     item: { findFirst: vi.fn(), findUniqueOrThrow: vi.fn(), update: vi.fn(), create: vi.fn() },
     listing: { upsert: vi.fn() },
-    photo: { update: vi.fn() },
+    photo: { update: vi.fn(), create: vi.fn() },
   },
 }));
-vi.mock('./session', () => ({ requireUser: vi.fn(async () => ({ id: 'owner' })) }));
-vi.mock('./photos', () => ({ removePhotos: vi.fn() }));
+vi.mock('./session', () => ({ requireUser: vi.fn(async () => ({ id: 'owner', role: 'owner' })) }));
+vi.mock('./photos', () => ({
+  removePhotos: vi.fn(),
+  PhotoError: class PhotoError extends Error {},
+}));
 vi.mock('./storage', () => ({ getStorage: vi.fn() }));
+vi.mock('./uploads', () => ({
+  inspectUploads: vi.fn(async (uploads: { full: string; thumb: string }[]) =>
+    uploads.map((upload) => ({
+      pathname: upload.full,
+      thumbPathname: upload.thumb,
+      width: 3000,
+      height: 4000,
+      size: 2_000_000,
+    })),
+  ),
+  removeStaleUploads: vi.fn(async () => {}),
+}));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
+vi.mock('next/server', () => ({ after: vi.fn() }));
 vi.mock('next/navigation', () => ({ redirect: vi.fn() }));
 
 const findFirst = vi.mocked(db.item.findFirst);
@@ -25,6 +41,7 @@ const findUniqueOrThrow = vi.mocked(db.item.findUniqueOrThrow);
 const itemUpdate = vi.mocked(db.item.update);
 const upsert = vi.mocked(db.listing.upsert);
 const photoUpdate = vi.mocked(db.photo.update);
+const photoCreate = vi.mocked(db.photo.create);
 
 type Owned = {
   status: 'WAITING' | 'READY' | 'POSTED' | 'SOLD';
@@ -41,18 +58,17 @@ function owned({ status, listing = false, outdated = false }: Owned) {
   } as never);
 }
 
-const statusForm = (status: string, soldPrice?: string) => {
-  const form = new FormData();
-  form.set('status', status);
-  if (soldPrice !== undefined) form.set('soldPrice', soldPrice);
-  return form;
-};
+const upload = (id: string) => ({
+  full: `uploads/${id.repeat(32)}-full.jpg`,
+  thumb: `uploads/${id.repeat(32)}-thumb.jpg`,
+});
 
 beforeEach(() => {
   vi.clearAllMocks();
   itemUpdate.mockImplementation(((args: unknown) => ({ query: 'item.update', args })) as never);
   upsert.mockImplementation(((args: unknown) => ({ query: 'listing.upsert', args })) as never);
   photoUpdate.mockImplementation(((args: unknown) => ({ query: 'photo.update', args })) as never);
+  photoCreate.mockImplementation(((args: unknown) => ({ query: 'photo.create', args })) as never);
 });
 
 describe('saveListing', () => {
@@ -108,56 +124,19 @@ describe('saveListing', () => {
   });
 });
 
-describe('changeStatus', () => {
-  it('marks a written listing as posted', async () => {
-    owned({ status: 'READY', listing: true });
-    expect(await changeStatus(1, { error: null }, statusForm('POSTED'))).toEqual({ error: null });
-    expect(itemUpdate).toHaveBeenCalledWith({
-      where: { id: 1 },
-      data: { status: 'POSTED', soldPrice: null, soldAt: null },
-    });
-  });
-
-  it('saves the final price of a sale', async () => {
-    owned({ status: 'POSTED', listing: true });
-    await changeStatus(1, { error: null }, statusForm('SOLD', '7.000 din'));
-    expect(itemUpdate).toHaveBeenCalledWith({
-      where: { id: 1 },
-      data: { status: 'SOLD', soldPrice: 7000, soldAt: expect.any(Date) },
-    });
-  });
-
-  it('refuses steps that make no sense', async () => {
-    owned({ status: 'WAITING' });
-    expect(await changeStatus(1, { error: null }, statusForm('POSTED'))).toEqual({
-      error: 'notWritten',
-    });
-    owned({ status: 'POSTED', listing: true });
-    expect(await changeStatus(1, { error: null }, statusForm('WAITING'))).toEqual({
-      error: 'unknown',
-    });
-    expect(await changeStatus(1, { error: null }, statusForm('ARCHIVED'))).toEqual({
-      error: 'unknown',
-    });
-    expect(await changeStatus(1, { error: null }, statusForm('SOLD', '0'))).toEqual({
-      error: 'price',
-    });
-    expect(itemUpdate).not.toHaveBeenCalled();
-  });
-
-  it('sends a ready listing back to be processed again', async () => {
-    owned({ status: 'READY', listing: true });
-    expect(await changeStatus(1, { error: null }, statusForm('WAITING'))).toEqual({ error: null });
-  });
-});
-
 describe('updateItem', () => {
   const saved = {
     ...emptyFormValues(),
     name: 'Jakna',
     brand: null,
+    model: null,
     size: null,
+    fit: null,
     condition: null,
+    color: null,
+    material: null,
+    productLink: null,
+    purchase: null,
     defects: null,
     notes: null,
     originalPrice: null,
@@ -177,7 +156,7 @@ describe('updateItem', () => {
   it('keeps a finished listing when only the price guidance changes', async () => {
     owned({ status: 'READY', listing: true });
     const values = { ...emptyFormValues(), name: 'Jakna', priceEstimate: '5000', minPrice: '4000' };
-    await updateItem(1, values, ['p1'], 0);
+    await updateItem(1, values, ['p1'], []);
 
     const data = itemUpdate.mock.calls[0][0].data;
     expect(data).toMatchObject({ priceEstimate: 5000, minPrice: 4000 });
@@ -186,7 +165,7 @@ describe('updateItem', () => {
 
   it('sends the listing back to be written when the item itself changes', async () => {
     owned({ status: 'READY', listing: true });
-    await updateItem(1, { ...emptyFormValues(), name: 'Jakna Columbia' }, ['p1'], 0);
+    await updateItem(1, { ...emptyFormValues(), name: 'Jakna Columbia' }, ['p1'], []);
     expect(itemUpdate.mock.calls[0][0].data).toMatchObject({
       status: 'WAITING',
       listingOutdated: true,
@@ -195,8 +174,54 @@ describe('updateItem', () => {
 
   it('deletes the photos the owner removed and counts new ones as a change', async () => {
     owned({ status: 'READY', listing: true });
-    await updateItem(1, { ...emptyFormValues(), name: 'Jakna' }, [], 2);
+    await updateItem(1, { ...emptyFormValues(), name: 'Jakna' }, [], [upload('a'), upload('b')]);
     expect(removePhotos).toHaveBeenCalledWith(saved.photos);
+    expect(photoCreate).toHaveBeenCalledTimes(2);
+    expect(photoCreate.mock.calls[1][0].data).toMatchObject({
+      itemId: 1,
+      kind: 'ORIGINAL',
+      position: 2,
+      pathname: upload('b').full,
+    });
     expect(itemUpdate.mock.calls[0][0].data).toMatchObject({ status: 'WAITING' });
+  });
+
+  it('refuses more photos than a KP ad takes', async () => {
+    owned({ status: 'READY', listing: true });
+    const many = Array.from({ length: 15 }, (_, index) => upload(String(index % 10)));
+    expect(await updateItem(1, emptyFormValues(), ['p1'], many)).toEqual({
+      ok: false,
+      photoError: 'tooMany',
+    });
+    expect(itemUpdate).not.toHaveBeenCalled();
+  });
+});
+
+describe('createItem', () => {
+  it('saves the item with its uploaded photos in the order they were added', async () => {
+    vi.mocked(db.item.create).mockResolvedValue({ id: 7 } as never);
+    const result = await createItem({ ...emptyFormValues(), name: 'Ranac' }, [
+      upload('a'),
+      upload('b'),
+    ]);
+    expect(result).toEqual({ ok: true, id: 7 });
+    const data = vi.mocked(db.item.create).mock.calls[0][0].data;
+    expect(data).toMatchObject({ name: 'Ranac', userId: 'owner' });
+    expect(data.photos).toEqual({
+      create: [
+        expect.objectContaining({ pathname: upload('a').full, kind: 'ORIGINAL', position: 1 }),
+        expect.objectContaining({ pathname: upload('b').full, kind: 'ORIGINAL', position: 2 }),
+      ],
+    });
+  });
+
+  it('refuses photos from the demo account', async () => {
+    const { requireUser } = await import('./session');
+    vi.mocked(requireUser).mockResolvedValueOnce({ id: 'demo', role: 'demo' } as never);
+    expect(await createItem(emptyFormValues(), [upload('a')])).toEqual({
+      ok: false,
+      photoError: 'demo',
+    });
+    expect(db.item.create).not.toHaveBeenCalled();
   });
 });

@@ -1,4 +1,4 @@
-import { isAgentRequest, unauthorized } from '@/lib/agent';
+import { AGENT_ITEMS, isAgentRequest, unauthorized } from '@/lib/agent';
 import { db } from '@/lib/db';
 import { addPhoto, PhotoError, removePhotos } from '@/lib/photos';
 
@@ -7,7 +7,7 @@ type Context = RouteContext<'/api/agent/items/[id]/final-photos'>;
 async function findItem(context: Context) {
   const id = Number((await context.params).id);
   if (!Number.isInteger(id)) return null;
-  return db.item.findUnique({ where: { id }, select: { id: true } });
+  return db.item.findFirst({ where: { id, ...AGENT_ITEMS }, select: { id: true } });
 }
 
 // Adds one edited listing photo (multipart: photo + thumb). Photos are numbered in upload order,

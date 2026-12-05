@@ -8,6 +8,8 @@ import type { ItemStatus } from '@/generated/prisma/enums';
 import { getI18n } from '@/i18n/server';
 import { STATUS_KEYS } from '@/lib/catalog';
 import { getItemList, getStats, isStatus } from '@/lib/items';
+import { currentPrice, daysOnSale, firstPrice, today } from '@/lib/market';
+import { requireUser } from '@/lib/session';
 
 export async function generateMetadata(): Promise<Metadata> {
   const { m } = await getI18n();
@@ -40,11 +42,13 @@ function FilterLink({
 export default async function ItemsPage({ searchParams }: PageProps<'/items'>) {
   const { status: param } = await searchParams;
   const status = isStatus(param) ? param : undefined;
-  const [items, stats, { m, plural, price, rich, format }] = await Promise.all([
+  const [items, stats, { m, plural, price, rich, format }, user] = await Promise.all([
     getItemList(status),
     getStats(),
     getI18n(),
+    requireUser(),
   ]);
+  const day = today();
   const waiting = stats.counts.WAITING;
   const summary = [
     plural(m.items.count, stats.total),
@@ -71,7 +75,9 @@ export default async function ItemsPage({ searchParams }: PageProps<'/items'>) {
           <MessageSquareText size={20} aria-hidden="true" className="mt-0.5 shrink-0" />
           <p className="text-[0.95rem]">
             <strong>{plural(m.items.waiting, waiting)}</strong>{' '}
-            {rich(m.items.waitingHelp, { command: <strong>{m.items.command}</strong> })}
+            {user.role === 'owner'
+              ? rich(m.items.waitingHelp, { command: <strong>{m.items.command}</strong> })
+              : m.items.waitingHelpSelf}
           </p>
         </div>
       )}
@@ -112,8 +118,12 @@ export default async function ItemsPage({ searchParams }: PageProps<'/items'>) {
         <ul className="mt-5 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
           {items.map((item, index) => {
             const meta = [m.categories[item.category], item.size].filter(Boolean).join(' · ');
-            const shownPrice =
-              item.status === 'SOLD' && item.soldPrice ? item.soldPrice : item.listing?.price;
+            const listingPrice = item.listing?.price ?? null;
+            const sold = item.status === 'SOLD';
+            const shownPrice = sold ? item.soldPrice : currentPrice(item.events, listingPrice);
+            const first = firstPrice(item.events, listingPrice);
+            const discounted = !sold && first !== null && shownPrice !== null && shownPrice < first;
+            const days = sold ? null : daysOnSale(item.events, day);
             return (
               <li key={item.id}>
                 <Link
@@ -141,11 +151,26 @@ export default async function ItemsPage({ searchParams }: PageProps<'/items'>) {
                     <p className="text-[0.85rem] text-muted">
                       {meta} · {plural(m.items.photos, item.photoCount)}
                     </p>
+                    {days !== null && (
+                      <p className="text-[0.82rem] font-semibold text-muted">
+                        {plural(m.items.onSaleFor, days)}
+                      </p>
+                    )}
                     <div className="mt-0.5 flex flex-wrap items-center justify-between gap-2">
                       <StatusBadge status={item.status} />
-                      {shownPrice && (
-                        <span className="text-[0.92rem] font-extrabold text-accent">
-                          {price(shownPrice)}
+                      {shownPrice !== null && (
+                        <span className="flex items-baseline gap-1.5">
+                          {discounted && (
+                            <s className="text-[0.8rem] text-muted">
+                              <span className="sr-only">
+                                {format(m.items.wasPrice, { amount: price(first) })}
+                              </span>
+                              <span aria-hidden="true">{price(first)}</span>
+                            </s>
+                          )}
+                          <span className="text-[0.92rem] font-extrabold text-accent">
+                            {price(shownPrice)}
+                          </span>
                         </span>
                       )}
                     </div>

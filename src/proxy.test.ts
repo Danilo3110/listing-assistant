@@ -15,6 +15,10 @@ describe('isPrivatePath', () => {
     expect(isPrivatePath('/items')).toBe(true);
     expect(isPrivatePath('/items/12/edit')).toBe(true);
     expect(isPrivatePath('/settings')).toBe(true);
+    expect(isPrivatePath('/analytics')).toBe(true);
+    expect(isPrivatePath('/users')).toBe(true);
+    expect(isPrivatePath('/join/abc')).toBe(false);
+    expect(isPrivatePath('/reset/abc')).toBe(false);
     expect(isPrivatePath('/itemsx')).toBe(false);
     expect(isPrivatePath('/')).toBe(false);
   });

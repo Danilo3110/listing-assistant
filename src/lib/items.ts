@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import type { Prisma } from '@/generated/prisma/client';
 import type { ItemStatus } from '@/generated/prisma/enums';
+import type { AnalyticsItem } from './analytics';
 import {
   FEATURE_KEYS,
   MEASUREMENT_KEYS,
@@ -78,6 +79,7 @@ export async function getItemList(status?: ItemStatus) {
         select: { id: true },
       },
       listing: { select: { title: true, price: true } },
+      events: { select: { id: true, type: true, date: true, price: true } },
       _count: { select: { photos: { where: { kind: 'ORIGINAL' } } } },
     },
   });
@@ -106,6 +108,28 @@ export async function getStats() {
   return { counts, total, earned: sold._sum.soldPrice ?? 0 };
 }
 
+/** What the analytics are worked out from: every item with its market events. */
+export async function getAnalyticsItems(): Promise<AnalyticsItem[]> {
+  const user = await requireUser();
+  const items = await db.item.findMany({
+    where: { userId: user.id },
+    select: {
+      id: true,
+      name: true,
+      category: true,
+      status: true,
+      originalPrice: true,
+      listing: { select: { title: true, price: true } },
+      events: { select: { id: true, type: true, date: true, price: true } },
+    },
+  });
+  return items.map(({ name, listing, ...item }) => ({
+    ...item,
+    title: listing?.title || name,
+    listingPrice: listing?.price ?? null,
+  }));
+}
+
 export async function getItem(id: number) {
   const user = await requireUser();
   const item = await db.item.findFirst({
@@ -116,6 +140,11 @@ export async function getItem(id: number) {
         select: { id: true, kind: true, position: true, width: true, height: true },
       },
       listing: true,
+      events: {
+        orderBy: [{ date: 'asc' }, { id: 'asc' }],
+        select: { id: true, type: true, date: true, price: true },
+      },
+      postings: { orderBy: { createdAt: 'asc' }, select: { id: true, platform: true, url: true } },
     },
   });
   if (!item) notFound();
@@ -143,9 +172,13 @@ export function toFormValues(item: ItemDetails): ItemFormValues {
   return {
     name: item.name,
     brand: item.brand ?? '',
+    model: item.model ?? '',
     category: item.category,
     size: item.size ?? '',
+    fit: item.fit ?? '',
     condition: item.condition ?? '',
+    color: item.color ?? '',
+    material: item.material ?? '',
     measurements,
     customMeasurements: item.customMeasurements.map(({ label, cm }) => ({
       label,
@@ -154,9 +187,13 @@ export function toFormValues(item: ItemDetails): ItemFormValues {
     features: item.features,
     defects: item.defects ?? '',
     notes: item.notes ?? '',
+    productLink: item.productLink ?? '',
+    purchase: item.purchase ?? '',
     priceEstimate: price(item.priceEstimate),
     minPrice: price(item.minPrice),
     originalPrice: price(item.originalPrice),
+    priceFixed: item.priceFixed,
+    exchange: item.exchange,
   };
 }
 

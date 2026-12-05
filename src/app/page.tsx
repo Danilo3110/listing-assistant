@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { Camera, ClipboardCheck, Lock, LogIn, Ruler, Sparkles } from 'lucide-react';
+import DemoButton from '@/components/DemoButton';
 import Logo from '@/components/Logo';
 import Preferences from '@/components/Preferences';
 import StatusBadge from '@/components/StatusBadge';
@@ -73,6 +74,7 @@ export default async function HomePage() {
                 <LogIn size={18} aria-hidden="true" />
                 {text.signIn}
               </Link>
+              <DemoButton label={text.demo} />
               <a href={REPO_URL} className={ghostButton} target="_blank" rel="noopener noreferrer">
                 {text.github}
               </a>

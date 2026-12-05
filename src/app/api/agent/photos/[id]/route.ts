@@ -1,4 +1,4 @@
-import { isAgentRequest, unauthorized } from '@/lib/agent';
+import { AGENT_ITEMS, isAgentRequest, unauthorized } from '@/lib/agent';
 import { db } from '@/lib/db';
 import { contentTypeOf } from '@/lib/photos';
 import { getStorage } from '@/lib/storage';
@@ -9,7 +9,10 @@ export async function GET(request: Request, context: RouteContext<'/api/agent/ph
   if (!isAgentRequest(request)) return unauthorized();
 
   const { id } = await context.params;
-  const photo = await db.photo.findUnique({ where: { id }, select: { pathname: true } });
+  const photo = await db.photo.findFirst({
+    where: { id, item: AGENT_ITEMS },
+    select: { pathname: true },
+  });
   if (!photo) return Response.json({ error: 'Not found.' }, { status: 404 });
 
   const storage = getStorage();

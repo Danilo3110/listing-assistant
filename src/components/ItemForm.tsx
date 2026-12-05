@@ -4,27 +4,41 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { CircleAlert, CircleCheck, LoaderCircle, Plus, Trash2 } from 'lucide-react';
-import type { Category, Condition } from '@/generated/prisma/enums';
+import type { Category, Condition, Fit } from '@/generated/prisma/enums';
 import { useI18n } from '@/i18n/client';
 import type { Messages } from '@/i18n/messages/sr';
 import {
   CATEGORIES,
+  CATEGORY_GROUPS,
   CATEGORY_KEYS,
+  COLOR_SHORTCUTS,
   CONDITION_KEYS,
+  FIT_KEYS,
   MAX_PHOTOS,
-  SIZE_SHORTCUTS,
+  measurementUnit,
   type FeatureKey,
   type MeasurementKey,
 } from '@/lib/catalog';
 import {
   emptyFormValues,
+  hasListValue,
   MAX_CUSTOM_MEASUREMENTS,
+  toggleListValue,
   validateItem,
   type ItemErrors,
   type ItemFormValues,
 } from '@/lib/item';
 import { createItem, updateItem } from '@/lib/item-actions';
-import { PhotoFormatError, preparePhoto, UploadError, uploadPhoto } from '@/lib/prepare-photo';
+import {
+  createLimiter,
+  discardStaged,
+  PARALLEL_UPLOADS,
+  PhotoFormatError,
+  preparePhoto,
+  stagePhoto,
+  UploadError,
+  type PreparedPhoto,
+} from '@/lib/prepare-photo';
 import PhotoField, { type FormPhoto } from './PhotoField';
 import { card, chip, fieldError, ghostButton, hint, input, label, primaryButton } from './styles';
 
@@ -33,8 +47,10 @@ type Props = {
   itemId?: number;
   initialValues: ItemFormValues;
   initialPhotoIds?: string[];
-  /** Originals go straight to Vercel Blob (production) instead of through the app. */
+  /** Photos go straight to Vercel Blob (production) instead of through the app. */
   directUpload: boolean;
+  /** The public demo account, which can't upload photos. */
+  demo?: boolean;
 };
 
 type Notice = { tone: 'error' | 'success'; text: string; href?: string };
@@ -42,32 +58,33 @@ type Notice = { tone: 'error' | 'success'; text: string; href?: string };
 const fieldId = (path: string) => `field-${path.replace(/\./g, '-')}`;
 
 function revoke(photo: FormPhoto) {
-  if (photo.kind === 'new' && photo.state === 'ready')
-    URL.revokeObjectURL(photo.prepared.previewUrl);
-  if (photo.kind === 'existing' && photo.previewUrl) URL.revokeObjectURL(photo.previewUrl);
+  if (photo.kind === 'new' && 'prepared' in photo) URL.revokeObjectURL(photo.prepared.previewUrl);
 }
 
 /** A message for an upload that failed, in the owner's language. */
-function uploadErrorText(error: unknown, m: Messages) {
+function uploadErrorText(
+  error: unknown,
+  m: Messages,
+  format: (text: string, values: Record<string, string | number>) => string,
+) {
   if (error instanceof PhotoFormatError) return m.form.photos.cantOpen;
-  if (error instanceof UploadError) {
-    const known = error.code && error.code in m.photoErrors;
-    return known
-      ? m.photoErrors[error.code as keyof Messages['photoErrors']]
-      : m.photoErrors.failed;
+  if (error instanceof UploadError && error.code && error.code in m.photoErrors) {
+    return format(m.photoErrors[error.code as keyof Messages['photoErrors']], { max: MAX_PHOTOS });
   }
-  return m.common.error;
+  return m.photoErrors.failed;
 }
 
 function Section({
   id,
   title,
   aside,
+  intro,
   children,
 }: {
   id: string;
   title: string;
   aside?: string;
+  intro?: string;
   children: React.ReactNode;
 }) {
   return (
@@ -78,8 +95,43 @@ function Section({
         </h2>
         {aside && <span className="text-[0.85rem] font-semibold text-muted">{aside}</span>}
       </div>
+      {intro && <p className="-mt-2 mb-4 text-[0.9rem] text-muted">{intro}</p>}
       {children}
     </section>
+  );
+}
+
+/** A labelled on/off switch, e.g. "the price is fixed". */
+function Toggle({
+  id,
+  checked,
+  onChange,
+  title,
+  note,
+}: {
+  id: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  title: string;
+  note: string;
+}) {
+  return (
+    <label
+      htmlFor={id}
+      className="flex cursor-pointer items-start gap-3 rounded-xl border-[1.5px] border-line-strong bg-field p-3.5 transition hover:border-primary has-checked:border-primary has-checked:bg-primary-soft"
+    >
+      <input
+        id={id}
+        type="checkbox"
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+        className="mt-0.5 size-5 shrink-0 cursor-pointer accent-primary"
+      />
+      <span>
+        <span className="block font-bold">{title}</span>
+        <span className="block text-[0.82rem] leading-snug text-muted">{note}</span>
+      </span>
+    </label>
   );
 }
 
@@ -88,6 +140,7 @@ export default function ItemForm({
   initialValues,
   initialPhotoIds = [],
   directUpload,
+  demo = false,
 }: Props) {
   const router = useRouter();
   const { m, format } = useI18n();
@@ -99,20 +152,42 @@ export default function ItemForm({
   );
   const [savedId, setSavedId] = useState(itemId);
   const [errors, setErrors] = useState<ItemErrors>({});
-  const [busy, setBusy] = useState<string | null>(null);
+  const [busy, setBusy] = useState<'saving' | 'uploading' | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [dirty, setDirty] = useState(false);
 
+  // The photo list lives in a ref as well, so the background uploads always see the latest one.
+  const photosRef = useRef(photos);
   // Photo keys come from a counter: crypto.randomUUID() is missing on plain http, which is how
   // a phone opens the dev server over Wi-Fi.
   const keyCounter = useRef(0);
-  const photosRef = useRef(photos);
-  useEffect(() => {
-    photosRef.current = photos;
-  }, [photos]);
+  /** Photos are prepared one after another: several 12 MP decodes at once can crash a phone. */
+  const prepareChain = useRef<Promise<unknown>>(Promise.resolve());
+  const [limit] = useState(() => createLimiter(PARALLEL_UPLOADS));
+  /** Work still running per photo key: preparing and uploading. Saving waits for it. */
+  const tasks = useRef(new Map<string, Promise<void>>());
+  const controllers = useRef(new Map<string, AbortController>());
+  const removed = useRef(new Set<string>());
+  const progressShown = useRef(new Map<string, number>());
 
-  // Frees the in-memory previews when the page is left.
-  useEffect(() => () => photosRef.current.forEach(revoke), []);
+  function commit(next: FormPhoto[]) {
+    photosRef.current = next;
+    setPhotos(next);
+  }
+
+  function replacePhoto(key: string, next: FormPhoto) {
+    if (removed.current.has(key)) return;
+    commit(photosRef.current.map((photo) => (photo.key === key ? next : photo)));
+  }
+
+  // Frees the in-memory previews and stops uploads when the page is left.
+  useEffect(() => {
+    const running = controllers.current;
+    return () => {
+      photosRef.current.forEach(revoke);
+      running.forEach((controller) => controller.abort());
+    };
+  }, []);
 
   // Warns before closing the tab with unsaved changes.
   useEffect(() => {
@@ -161,45 +236,98 @@ export default function ItemForm({
     setDirty(true);
   }
 
-  async function addPhotos(files: File[]) {
+  /** Uploads one prepared photo, at most PARALLEL_UPLOADS at a time. */
+  async function upload(key: string, prepared: PreparedPhoto) {
+    replacePhoto(key, { key, kind: 'new', state: 'uploading', prepared, progress: null });
+    const controller = new AbortController();
+    controllers.current.set(key, controller);
+    try {
+      const staged = await limit(() => {
+        if (removed.current.has(key)) throw new DOMException('Removed', 'AbortError');
+        return stagePhoto(prepared, {
+          direct: directUpload,
+          signal: controller.signal,
+          onProgress: (percent) => {
+            // Re-render in steps of 5%, not on every chunk.
+            const step = Math.floor(percent / 5) * 5;
+            if (progressShown.current.get(key) === step) return;
+            progressShown.current.set(key, step);
+            replacePhoto(key, { key, kind: 'new', state: 'uploading', prepared, progress: step });
+          },
+        });
+      });
+      if (removed.current.has(key)) discardStaged([staged]);
+      else replacePhoto(key, { key, kind: 'new', state: 'uploaded', prepared, staged });
+    } catch (error) {
+      replacePhoto(key, {
+        key,
+        kind: 'new',
+        state: 'failed',
+        prepared,
+        error: uploadErrorText(error, m, format),
+      });
+    } finally {
+      controllers.current.delete(key);
+      progressShown.current.delete(key);
+    }
+  }
+
+  function track(key: string, work: Promise<void>) {
+    const task = work.finally(() => tasks.current.delete(key));
+    tasks.current.set(key, task);
+    return task;
+  }
+
+  function addPhotos(files: File[]) {
     const room = MAX_PHOTOS - photosRef.current.length;
     const accepted = files.slice(0, Math.max(0, room));
     if (files.length > accepted.length) {
       setNotice({ tone: 'error', text: format(text.tooManyPhotos, { max: MAX_PHOTOS }) });
     }
     const entries = accepted.map((file) => ({ file, key: `new-${++keyCounter.current}` }));
-    setPhotos((current) => [
-      ...current,
+    commit([
+      ...photosRef.current,
       ...entries.map(({ key }) => ({ key, kind: 'new', state: 'preparing' }) as const),
     ]);
     setDirty(true);
 
-    // One at a time: decoding several 12 MP photos at once can run a phone out of memory.
     for (const { file, key } of entries) {
-      let next: FormPhoto;
-      try {
-        next = { key, kind: 'new', state: 'ready', prepared: await preparePhoto(file) };
-      } catch {
-        next = { key, kind: 'new', state: 'error' };
-      }
-      if (!photosRef.current.some((photo) => photo.key === key)) {
-        revoke(next); // removed while it was being prepared
-        continue;
-      }
-      setPhotos((current) => current.map((photo) => (photo.key === key ? next : photo)));
+      const prepared = prepareChain.current.then(() => preparePhoto(file));
+      prepareChain.current = prepared.catch(() => {});
+      track(
+        key,
+        prepared.then(
+          (result) => {
+            if (removed.current.has(key)) URL.revokeObjectURL(result.previewUrl);
+            else return upload(key, result);
+          },
+          () => replacePhoto(key, { key, kind: 'new', state: 'error' }),
+        ),
+      );
     }
   }
 
+  function retryPhoto(key: string) {
+    const photo = photosRef.current.find((entry) => entry.key === key);
+    if (photo?.kind === 'new' && photo.state === 'failed') track(key, upload(key, photo.prepared));
+  }
+
   function removePhoto(key: string) {
-    const photo = photos.find((entry) => entry.key === key);
-    if (photo) revoke(photo);
-    setPhotos((current) => current.filter((entry) => entry.key !== key));
+    const photo = photosRef.current.find((entry) => entry.key === key);
+    if (!photo) return;
+    removed.current.add(key);
+    controllers.current.get(key)?.abort();
+    if (photo.kind === 'new' && photo.state === 'uploaded') discardStaged([photo.staged]);
+    revoke(photo);
+    commit(photosRef.current.filter((entry) => entry.key !== key));
     setDirty(true);
   }
 
   function resetForNextItem(id: number, name: string) {
-    photos.forEach(revoke);
-    setPhotos([]);
+    photosRef.current.forEach(revoke);
+    commit([]);
+    tasks.current.clear();
+    removed.current.clear();
     setValues(emptyFormValues(values.category));
     setSavedId(undefined);
     setDirty(false);
@@ -210,6 +338,15 @@ export default function ItemForm({
     });
     window.scrollTo({ top: 0, behavior: 'smooth' });
     router.refresh();
+  }
+
+  /** Waits for photos still uploading, and tries failed ones once more. */
+  async function finishUploads() {
+    while (tasks.current.size > 0) await Promise.all(tasks.current.values());
+    const failed = photosRef.current.flatMap((photo) =>
+      photo.kind === 'new' && photo.state === 'failed' ? [photo] : [],
+    );
+    await Promise.all(failed.map((photo) => track(photo.key, upload(photo.key, photo.prepared))));
   }
 
   async function save(event: React.FormEvent) {
@@ -225,49 +362,42 @@ export default function ItemForm({
       setNotice({ tone: 'error', text: text.needPhotoOrName });
       return;
     }
-    if (photos.some((photo) => photo.kind === 'new' && photo.state === 'preparing')) {
-      setNotice({ tone: 'error', text: text.waitForPhotos });
-      return;
-    }
     if (photos.some((photo) => photo.kind === 'new' && photo.state === 'error')) {
       setNotice({ tone: 'error', text: text.removeBroken });
       return;
     }
     setErrors({});
 
-    const pending = photos.flatMap((photo) =>
-      photo.kind === 'new' && photo.state === 'ready' ? [photo] : [],
-    );
-    const keptIds = photos.flatMap((photo) => (photo.kind === 'existing' ? [photo.id] : []));
-
     try {
-      setBusy(text.saving);
+      if (tasks.current.size > 0 || photos.some((p) => p.kind === 'new' && p.state === 'failed')) {
+        setBusy('uploading');
+        await finishUploads();
+      }
+      const current = photosRef.current;
+      if (current.some((photo) => photo.kind === 'new' && photo.state === 'failed')) {
+        setNotice({ tone: 'error', text: text.uploadFailed });
+        return;
+      }
+      const uploads = current.flatMap((photo) =>
+        photo.kind === 'new' && photo.state === 'uploaded' ? [photo.staged] : [],
+      );
+      const keptIds = current.flatMap((photo) => (photo.kind === 'existing' ? [photo.id] : []));
+
+      setBusy('saving');
       const result = savedId
-        ? await updateItem(savedId, values, keptIds, pending.length)
-        : await createItem(values);
+        ? await updateItem(savedId, values, keptIds, uploads)
+        : await createItem(values, uploads);
       if (!result.ok) {
-        setErrors(result.errors);
+        if ('errors' in result) setErrors(result.errors);
+        else {
+          setNotice({
+            tone: 'error',
+            text: format(m.photoErrors[result.photoError], { max: MAX_PHOTOS }),
+          });
+        }
         return;
       }
       setSavedId(result.id);
-
-      for (const [index, photo] of pending.entries()) {
-        setBusy(format(text.uploading, { current: index + 1, total: pending.length }));
-        const uploaded = await uploadPhoto(result.id, photo.prepared, directUpload);
-        // From here on it is a saved photo, so retrying after an error doesn't send it twice.
-        setPhotos((current) =>
-          current.map((entry) =>
-            entry.key === photo.key
-              ? {
-                  key: entry.key,
-                  kind: 'existing',
-                  id: uploaded.id,
-                  previewUrl: photo.prepared.previewUrl,
-                }
-              : entry,
-          ),
-        );
-      }
 
       if (isEdit) {
         setDirty(false);
@@ -276,14 +406,23 @@ export default function ItemForm({
       } else {
         resetForNextItem(result.id, values.name.trim());
       }
-    } catch (error) {
-      setNotice({ tone: 'error', text: uploadErrorText(error, m) });
+    } catch {
+      setNotice({ tone: 'error', text: m.common.error });
     } finally {
       setBusy(null);
     }
   }
 
   const category = CATEGORIES[values.category];
+  const newPhotos = photos.filter((photo) => photo.kind === 'new');
+  const uploadedCount = newPhotos.filter((photo) => photo.state === 'uploaded').length;
+  const busyText =
+    busy === 'uploading'
+      ? format(text.uploading, { current: uploadedCount, total: newPhotos.length })
+      : busy === 'saving'
+        ? text.saving
+        : null;
+
   const fieldProps = (path: string) => ({
     id: fieldId(path),
     'aria-invalid': errors[path] ? true : undefined,
@@ -302,6 +441,61 @@ export default function ItemForm({
       {value}
     </span>
   );
+  const textField = (
+    path:
+      | 'name'
+      | 'brand'
+      | 'model'
+      | 'size'
+      | 'color'
+      | 'material'
+      | 'productLink'
+      | 'purchase'
+      | 'defects',
+    title: string,
+    options: {
+      placeholder?: string;
+      note?: string;
+      inputMode?: 'url';
+      children?: React.ReactNode;
+    } = {},
+  ) => (
+    <div>
+      <label htmlFor={fieldId(path)} className={label}>
+        {title}
+      </label>
+      <input
+        {...fieldProps(path)}
+        value={values[path]}
+        onChange={(event) => update({ [path]: event.target.value })}
+        placeholder={options.placeholder}
+        inputMode={options.inputMode}
+        autoComplete="off"
+        autoCapitalize={options.inputMode === 'url' ? 'none' : undefined}
+        className={input}
+      />
+      {options.children}
+      {options.note && <p className={hint}>{options.note}</p>}
+      {error(path)}
+    </div>
+  );
+  /** Shortcuts that add or remove a choice in a comma-separated field. */
+  const listShortcuts = (path: 'color' | 'material', choices: readonly string[], name: string) =>
+    choices.length > 0 && (
+      <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label={name}>
+        {choices.map((choice) => (
+          <button
+            key={choice}
+            type="button"
+            aria-pressed={hasListValue(values[path], choice)}
+            onClick={() => update({ [path]: toggleListValue(values[path], choice) })}
+            className={`${chip} min-h-9 px-3 text-[0.85rem]`}
+          >
+            {choice}
+          </button>
+        ))}
+      </div>
+    );
   const priceField = (
     path: 'priceEstimate' | 'minPrice' | 'originalPrice',
     title: string,
@@ -357,94 +551,99 @@ export default function ItemForm({
         photos={photos}
         group={category.group}
         disabled={busy !== null}
+        lockedNote={demo ? m.demo.noPhotos : undefined}
         onAdd={addPhotos}
         onRemove={removePhoto}
+        onRetry={retryPhoto}
       />
 
       <Section id="about" title={text.about.title}>
         <div className="grid gap-5">
-          <div className="grid gap-5 sm:grid-cols-[1.4fr_1fr]">
-            <div>
-              <label htmlFor={fieldId('name')} className={label}>
-                {text.about.name}
-              </label>
-              <input
-                {...fieldProps('name')}
-                value={values.name}
-                onChange={(event) => update({ name: event.target.value })}
-                placeholder={text.about.namePlaceholder}
-                autoComplete="off"
-                className={input}
-              />
-              {error('name')}
-            </div>
-            <div>
-              <label htmlFor={fieldId('brand')} className={label}>
-                {text.about.brand}
-              </label>
-              <input
-                {...fieldProps('brand')}
-                value={values.brand}
-                onChange={(event) => update({ brand: event.target.value })}
-                placeholder={text.about.brandPlaceholder}
-                autoComplete="off"
-                className={input}
-              />
-              <p className={hint}>{text.about.brandHint}</p>
-              {error('brand')}
-            </div>
-          </div>
-
           <div role="group" aria-labelledby="category-label">
             <p id="category-label" className={label}>
               {text.about.category}
             </p>
-            <div className="flex flex-wrap gap-2">
-              {CATEGORY_KEYS.map((key: Category) => (
-                <button
-                  key={key}
-                  type="button"
-                  aria-pressed={values.category === key}
-                  onClick={() => update({ category: key })}
-                  className={chip}
-                >
-                  {m.categories[key]}
-                </button>
+            <div className="grid gap-3">
+              {CATEGORY_GROUPS.filter((group) => group !== 'other').map((group) => (
+                <div key={group}>
+                  <p className="mb-1.5 text-[0.78rem] font-bold tracking-wide text-muted uppercase">
+                    {m.categoryGroups[group]}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {CATEGORY_KEYS.filter(
+                      (key) =>
+                        CATEGORIES[key].group === group ||
+                        (group === 'accessory' && CATEGORIES[key].group === 'other'),
+                    ).map((key: Category) => (
+                      <button
+                        key={key}
+                        type="button"
+                        aria-pressed={values.category === key}
+                        onClick={() => update({ category: key })}
+                        className={chip}
+                      >
+                        {m.categories[key]}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               ))}
             </div>
           </div>
 
-          <div>
-            <label htmlFor={fieldId('size')} className={label}>
-              {text.about.size}
-            </label>
-            <input
-              {...fieldProps('size')}
-              value={values.size}
-              onChange={(event) => update({ size: event.target.value })}
-              placeholder={text.about.sizePlaceholder}
-              autoComplete="off"
-              className={input}
-            />
-            <div
-              className="mt-2 flex flex-wrap gap-1.5"
-              role="group"
-              aria-label={text.about.sizeShortcuts}
-            >
-              {SIZE_SHORTCUTS.map((size) => (
-                <button
-                  key={size}
-                  type="button"
-                  aria-pressed={values.size === size}
-                  onClick={() => update({ size: values.size === size ? '' : size })}
-                  className={`${chip} min-h-9 px-3 text-[0.85rem]`}
-                >
-                  {size}
-                </button>
-              ))}
-            </div>
-            {error('size')}
+          <div className="grid gap-5 sm:grid-cols-[1.4fr_1fr]">
+            {textField('name', text.about.name, { placeholder: text.about.namePlaceholder })}
+            {textField('brand', text.about.brand, {
+              placeholder: text.about.brandPlaceholder,
+              note: text.about.brandHint,
+            })}
           </div>
+
+          {category.sizes && (
+            <div className="grid gap-5 sm:grid-cols-2">
+              {textField('size', text.about.size, {
+                placeholder: text.about.sizePlaceholder[category.group],
+                children: (
+                  <div
+                    className="mt-2 flex flex-wrap gap-1.5"
+                    role="group"
+                    aria-label={text.about.sizeShortcuts}
+                  >
+                    {category.sizes.map((size) => (
+                      <button
+                        key={size}
+                        type="button"
+                        aria-pressed={values.size === size}
+                        onClick={() => update({ size: values.size === size ? '' : size })}
+                        className={`${chip} min-h-9 px-3 text-[0.85rem]`}
+                      >
+                        {size}
+                      </button>
+                    ))}
+                  </div>
+                ),
+              })}
+              <div role="group" aria-labelledby="fit-label">
+                <p id="fit-label" className={label}>
+                  {text.about.fit}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {FIT_KEYS.map((key: Fit) => (
+                    <button
+                      key={key}
+                      type="button"
+                      aria-pressed={values.fit === key}
+                      onClick={() => update({ fit: values.fit === key ? '' : key })}
+                      className={chip}
+                    >
+                      {m.fits[key]}
+                    </button>
+                  ))}
+                </div>
+                <p className={hint}>{text.about.fitHint}</p>
+              </div>
+            </div>
+          )}
 
           <div role="group" aria-labelledby="condition-label">
             <p id="condition-label" className={label}>
@@ -464,12 +663,28 @@ export default function ItemForm({
               ))}
             </div>
           </div>
+
+          <div className="grid gap-5 sm:grid-cols-2">
+            {textField('color', text.about.color, {
+              placeholder: text.about.colorPlaceholder,
+              note: text.about.colorHint,
+              children: listShortcuts('color', COLOR_SHORTCUTS, text.about.colorShortcuts),
+            })}
+            {textField('material', text.about.material, {
+              placeholder: text.about.materialPlaceholder,
+              note: text.about.materialHint,
+              children: listShortcuts('material', category.materials, text.about.materialShortcuts),
+            })}
+          </div>
         </div>
       </Section>
 
-      <Section id="measurements" title={text.measurements.title} aside={m.common.allOptional}>
-        <p className="-mt-2 mb-4 text-[0.9rem] text-muted">{text.measurements.intro}</p>
-
+      <Section
+        id="measurements"
+        title={text.measurements.title}
+        aside={m.common.allOptional}
+        intro={text.measurements.intro[category.group]}
+      >
         {category.measurements.length > 0 && (
           <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
             {category.measurements.map((key) => {
@@ -488,7 +703,7 @@ export default function ItemForm({
                       autoComplete="off"
                       className={`${input} pr-12`}
                     />
-                    {unit(m.common.cm, true)}
+                    {unit(m.common[measurementUnit(key)], true)}
                   </div>
                   <p className={hint}>{m.measurements[key].hint}</p>
                   {error(path)}
@@ -587,21 +802,10 @@ export default function ItemForm({
             </div>
           )}
 
-          <div>
-            <label htmlFor={fieldId('defects')} className={label}>
-              {text.highlights.defects}
-            </label>
-            <input
-              {...fieldProps('defects')}
-              value={values.defects}
-              onChange={(event) => update({ defects: event.target.value })}
-              placeholder={text.highlights.defectsPlaceholder}
-              autoComplete="off"
-              className={input}
-            />
-            <p className={hint}>{text.highlights.defectsHint}</p>
-            {error('defects')}
-          </div>
+          {textField('defects', text.highlights.defects, {
+            placeholder: text.highlights.defectsPlaceholder,
+            note: text.highlights.defectsHint,
+          })}
 
           <div>
             <label htmlFor={fieldId('notes')} className={label}>
@@ -620,12 +824,53 @@ export default function ItemForm({
         </div>
       </Section>
 
-      <Section id="price" title={text.price.title} aside={m.common.optional}>
-        <p className="-mt-2 mb-4 text-[0.9rem] text-muted">{text.price.intro}</p>
+      <Section
+        id="product"
+        title={text.product.title}
+        aside={m.common.allOptional}
+        intro={text.product.intro}
+      >
+        <div className="grid gap-5 sm:grid-cols-2">
+          {textField('model', text.product.model, { placeholder: text.product.modelPlaceholder })}
+          {textField('purchase', text.product.purchase, {
+            placeholder: text.product.purchasePlaceholder,
+          })}
+          <div className="sm:col-span-2">
+            {textField('productLink', text.product.link, {
+              placeholder: text.product.linkPlaceholder,
+              note: text.product.linkHint,
+              inputMode: 'url',
+            })}
+          </div>
+        </div>
+      </Section>
+
+      <Section
+        id="price"
+        title={text.price.title}
+        aside={m.common.optional}
+        intro={text.price.intro}
+      >
         <div className="grid gap-5 sm:grid-cols-3">
           {priceField('priceEstimate', text.price.estimate)}
           {priceField('minPrice', text.price.min, text.price.minHint)}
           {priceField('originalPrice', text.price.original)}
+        </div>
+        <div className="mt-5 grid gap-3 sm:grid-cols-2">
+          <Toggle
+            id={fieldId('priceFixed')}
+            checked={values.priceFixed}
+            onChange={(checked) => update({ priceFixed: checked })}
+            title={text.price.fixed}
+            note={text.price.fixedHint}
+          />
+          <Toggle
+            id={fieldId('exchange')}
+            checked={values.exchange}
+            onChange={(checked) => update({ exchange: checked })}
+            title={text.price.exchange}
+            note={text.price.exchangeHint}
+          />
         </div>
       </Section>
 
@@ -637,7 +882,7 @@ export default function ItemForm({
             className={`${primaryButton} flex-1 sm:flex-none`}
           >
             {busy && <LoaderCircle size={18} aria-hidden="true" className="animate-spin" />}
-            {busy ?? (isEdit ? text.submitEdit : text.submitNew)}
+            {busyText ?? (isEdit ? text.submitEdit : text.submitNew)}
           </button>
           {isEdit && (
             <Link href={`/items/${itemId}`} className={ghostButton}>

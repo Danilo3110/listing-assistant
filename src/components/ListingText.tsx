@@ -43,7 +43,7 @@ export function Block({
 }) {
   return (
     <div className="border-t border-line pt-4 first:border-t-0 first:pt-0">
-      <div className="mb-2 flex min-h-9 items-center justify-between gap-3">
+      <div className="mb-2 flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <h3 className="text-[0.82rem] font-bold tracking-wide text-muted uppercase">{title}</h3>
         {action}
       </div>
@@ -118,19 +118,7 @@ export default function ListingText({ itemId, listing, draft }: Props) {
       <>
         <Block
           title={m.listing.titleLabel}
-          action={
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={open}
-                className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full px-3 text-[0.85rem] font-bold text-muted transition hover:bg-sunken hover:text-ink"
-              >
-                <Pencil size={15} aria-hidden="true" />
-                {m.listing.editText}
-              </button>
-              <CopyButton text={listing.title} />
-            </div>
-          }
+          action={<CopyButton text={listing.title} label={m.listing.copyTitle} />}
         >
           <p className="text-[1.1rem] font-bold">{listing.title}</p>
           {listing.ownerEdited && (
@@ -138,7 +126,10 @@ export default function ListingText({ itemId, listing, draft }: Props) {
           )}
         </Block>
 
-        <Block title={m.listing.price}>
+        <Block
+          title={m.listing.price}
+          action={<CopyButton text={String(listing.price)} label={m.listing.copyPrice} />}
+        >
           <p className="text-[1.6rem] font-extrabold text-accent">{price(listing.price)}</p>
           {listing.priceNote && (
             <p className="mt-1 text-[0.92rem] text-muted">{listing.priceNote}</p>
@@ -175,8 +166,19 @@ export default function ListingText({ itemId, listing, draft }: Props) {
           )}
         </Block>
 
-        <Block title={m.listing.description} action={<CopyButton text={listing.description} />}>
+        <Block
+          title={m.listing.description}
+          action={<CopyButton text={listing.description} label={m.listing.copyDescription} />}
+        >
           <p className="whitespace-pre-line">{listing.description}</p>
+          <button
+            type="button"
+            onClick={open}
+            className="mt-3 -ml-3 inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full px-3 text-[0.88rem] font-bold text-muted transition hover:bg-sunken hover:text-ink"
+          >
+            <Pencil size={15} aria-hidden="true" />
+            {m.listing.editText}
+          </button>
         </Block>
       </>
     );

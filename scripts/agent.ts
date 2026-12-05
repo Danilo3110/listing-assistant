@@ -1,5 +1,5 @@
 /**
- * The processing side of the app. Claude runs it in a chat when the owner writes "obradi":
+ * The processing side of the app. The AI agent runs it in a chat when the owner writes "obradi":
  * it downloads the items that wait for a listing, edits the photos and uploads the result.
  * The full workflow is in docs/PROCESSING.md.
  *

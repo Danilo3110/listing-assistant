@@ -18,8 +18,16 @@ export const auth = betterAuth({
   database: prismaAdapter(db, { provider: 'postgresql' }),
   emailAndPassword: {
     enabled: true,
-    // Accounts are created with `npm run db:seed`. Nobody can sign up.
+    // The owner's account comes from `npm run db:seed`, everyone else's from an invitation link
+    // (src/lib/invites.ts). There is no open sign-up.
     disableSignUp: true,
+  },
+  user: {
+    // On the session's user, so pages know who may invite people and who has the demo account.
+    // input: false keeps it out of anything a browser sends.
+    additionalFields: {
+      role: { type: 'string', defaultValue: 'user', input: false },
+    },
   },
   // Lets Server Actions set the session cookie (sign in, sign out).
   plugins: [nextCookies()],

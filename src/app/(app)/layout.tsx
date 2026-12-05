@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
+import { Suspense } from 'react';
 import { LogOut } from 'lucide-react';
+import DemoBanner from '@/components/DemoBanner';
 import Logo from '@/components/Logo';
 import { BottomNav, TopNav } from '@/components/NavLinks';
 import Preferences from '@/components/Preferences';
@@ -11,8 +13,9 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-// No session read here: the header only needs cookies for the language and theme, so it shows
-// right away while the page streams in behind loading.tsx. Each page checks the session itself.
+// No session read before the header: it only needs cookies for the language and theme, so it
+// shows right away while the page streams in behind loading.tsx. Each page checks the session
+// itself; the demo strip streams in on its own.
 export default async function AppLayout({ children }: LayoutProps<'/'>) {
   const [{ m }, theme] = await Promise.all([getI18n(), getTheme()]);
   return (
@@ -36,6 +39,9 @@ export default async function AppLayout({ children }: LayoutProps<'/'>) {
           </div>
         </div>
       </header>
+      <Suspense fallback={null}>
+        <DemoBanner />
+      </Suspense>
       <main id="main" className="container pt-6 pb-28 md:pt-8 md:pb-16">
         {children}
       </main>

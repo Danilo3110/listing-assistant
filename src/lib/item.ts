@@ -1,10 +1,11 @@
 import { z } from 'zod';
-import type { Category, Condition, ItemStatus } from '@/generated/prisma/enums';
+import type { Category, Condition, Fit, ItemStatus } from '@/generated/prisma/enums';
 import {
   CATEGORIES,
   CATEGORY_KEYS,
   CONDITION_KEYS,
   FEATURE_KEYS,
+  FIT_KEYS,
   type FeatureKey,
   type MeasurementKey,
 } from './catalog';
@@ -17,38 +18,55 @@ import {
 export type ItemFormValues = {
   name: string;
   brand: string;
+  model: string;
   category: Category;
   size: string;
+  fit: Fit | '';
   condition: Condition | '';
+  color: string;
+  material: string;
   measurements: Partial<Record<MeasurementKey, string>>;
   customMeasurements: { label: string; cm: string }[];
   features: FeatureKey[];
   defects: string;
   notes: string;
+  productLink: string;
+  purchase: string;
   priceEstimate: string;
   minPrice: string;
   originalPrice: string;
+  priceFixed: boolean;
+  exchange: boolean;
 };
 
 /** What gets saved. */
 export type ItemData = {
   name: string;
   brand: string | null;
+  model: string | null;
   category: Category;
   size: string | null;
+  fit: Fit | null;
   condition: Condition | null;
+  color: string | null;
+  material: string | null;
   measurements: Partial<Record<MeasurementKey, number>>;
   customMeasurements: { label: string; cm: number }[];
   features: FeatureKey[];
   defects: string | null;
   notes: string | null;
+  productLink: string | null;
+  purchase: string | null;
   priceEstimate: number | null;
   minPrice: number | null;
   originalPrice: number | null;
+  priceFixed: boolean;
+  exchange: boolean;
 };
 
 /** Why a field was rejected. The form turns the code into a message in the owner's language. */
-export type ItemErrorCode = 'cm' | 'price' | 'customLabel' | 'customCm' | 'tooLong' | 'invalid';
+export type ItemErrorCode =
+  'cm' | 'price' | 'customLabel' | 'customCm' | 'url' | 'tooLong' | 'invalid';
 
 /** Error code per field, keyed by path: "name", "measurements.chest", "customMeasurements.0.cm". */
 export type ItemErrors = Record<string, ItemErrorCode>;
@@ -61,9 +79,13 @@ const text = (max: number) => z.string().trim().max(max, 'tooLong');
 const formSchema = z.object({
   name: text(120),
   brand: text(60),
+  model: text(80),
   category: z.enum(CATEGORY_KEYS, 'invalid'),
   size: text(30),
+  fit: z.union([z.enum(FIT_KEYS), z.literal('')], 'invalid'),
   condition: z.union([z.enum(CONDITION_KEYS), z.literal('')], 'invalid'),
+  color: text(60),
+  material: text(120),
   measurements: z.record(z.string(), z.string()),
   customMeasurements: z
     .array(z.object({ label: text(60), cm: z.string() }))
@@ -71,12 +93,16 @@ const formSchema = z.object({
   features: z.array(z.enum(FEATURE_KEYS, 'invalid')).max(FEATURE_KEYS.length, 'invalid'),
   defects: text(500),
   notes: text(3000),
+  productLink: text(500),
+  purchase: text(120),
   priceEstimate: z.string(),
   minPrice: z.string(),
   originalPrice: z.string(),
+  priceFixed: z.boolean('invalid'),
+  exchange: z.boolean('invalid'),
 });
 
-/** "60", "60,5" or "60.5" in cm. Empty is null, anything outside 1–400 cm is 'invalid'. */
+/** "60", "60,5" or "60.5" in cm (or litres). Empty is null, anything outside 1–400 is 'invalid'. */
 export function parseCm(value: string): number | null | 'invalid' {
   const text = value.trim();
   if (!text) return null;
@@ -95,6 +121,21 @@ export function parsePrice(value: string): number | null | 'invalid' {
   return number;
 }
 
+/** An http(s) address, "https://" added when it was left out. Empty is null. */
+export function parseLink(value: string): string | null | 'invalid' {
+  const text = value.trim();
+  if (!text) return null;
+  const withScheme = /^[a-z][a-z0-9+.-]*:/i.test(text) ? text : `https://${text}`;
+  try {
+    const url = new URL(withScheme);
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return 'invalid';
+    if (!url.hostname.includes('.')) return 'invalid';
+    return url.href;
+  } catch {
+    return 'invalid';
+  }
+}
+
 export function validateItem(values: unknown) {
   const result = formSchema.safeParse(values);
   const errors: ItemErrors = {};
@@ -108,7 +149,7 @@ export function validateItem(values: unknown) {
   const form = result.data;
   const category = CATEGORIES[form.category];
 
-  // Only what belongs to the category is kept, e.g. no sleeve or hood on trousers.
+  // Only what belongs to the category is kept, e.g. no sleeve or hood on trousers, no size on a bag.
   const measurements: ItemData['measurements'] = {};
   for (const key of category.measurements) {
     const cm = parseCm(form.measurements[key] ?? '');
@@ -116,6 +157,7 @@ export function validateItem(values: unknown) {
     else if (cm !== null) measurements[key] = cm;
   }
   const features = category.features.filter((key) => form.features.includes(key));
+  const hasSize = category.sizes !== null;
 
   const customMeasurements: ItemData['customMeasurements'] = [];
   form.customMeasurements.forEach(({ label, cm: rawCm }, index) => {
@@ -126,6 +168,9 @@ export function validateItem(values: unknown) {
     else if (cm === 'invalid') errors[`customMeasurements.${index}.cm`] = 'cm';
     else if (label) customMeasurements.push({ label, cm });
   });
+
+  const productLink = parseLink(form.productLink);
+  if (productLink === 'invalid') errors.productLink = 'url';
 
   const prices = {
     priceEstimate: parsePrice(form.priceEstimate),
@@ -142,17 +187,25 @@ export function validateItem(values: unknown) {
   const data: ItemData = {
     name: form.name,
     brand: form.brand || null,
+    model: form.model || null,
     category: form.category,
-    size: form.size || null,
+    size: (hasSize && form.size) || null,
+    fit: (hasSize && form.fit) || null,
     condition: form.condition || null,
+    color: form.color || null,
+    material: form.material || null,
     measurements,
     customMeasurements,
     features,
     defects: form.defects || null,
     notes: form.notes || null,
+    productLink: productLink === 'invalid' ? null : productLink,
+    purchase: form.purchase || null,
     priceEstimate: amount(prices.priceEstimate),
     minPrice: amount(prices.minPrice),
     originalPrice: amount(prices.originalPrice),
+    priceFixed: form.priceFixed,
+    exchange: form.exchange,
   };
   return { data, errors: null };
 }
@@ -173,16 +226,44 @@ export function emptyFormValues(category: Category = 'JACKET'): ItemFormValues {
   return {
     name: '',
     brand: '',
+    model: '',
     category,
     size: '',
+    fit: '',
     condition: '',
+    color: '',
+    material: '',
     measurements: {},
     customMeasurements: [],
     features: [],
     defects: '',
     notes: '',
+    productLink: '',
+    purchase: '',
     priceEstimate: '',
     minPrice: '',
     originalPrice: '',
+    priceFixed: false,
+    exchange: false,
   };
+}
+
+/**
+ * Adds or removes one choice in a comma-separated field, so shortcuts and typing work together:
+ * "Crna" + "Siva" -> "Crna, Siva", then "Crna" again -> "Siva".
+ */
+export function toggleListValue(list: string, value: string) {
+  const entries = list
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+  const index = entries.findIndex((entry) => entry.toLowerCase() === value.toLowerCase());
+  if (index >= 0) entries.splice(index, 1);
+  else entries.push(value);
+  return entries.join(', ');
+}
+
+/** Whether a comma-separated field contains a choice, ignoring case. */
+export function hasListValue(list: string, value: string) {
+  return list.split(',').some((entry) => entry.trim().toLowerCase() === value.toLowerCase());
 }

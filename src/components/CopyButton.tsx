@@ -32,6 +32,7 @@ async function copyToClipboard(text: string) {
   return copied;
 }
 
+/** One tap copies the text, ready to paste into the ad. */
 export default function CopyButton({ text, label }: { text: string; label?: string }) {
   const { m } = useI18n();
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
@@ -45,13 +46,13 @@ export default function CopyButton({ text, label }: { text: string; label?: stri
     <button
       type="button"
       onClick={copy}
-      className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border-[1.5px] border-line-strong bg-surface px-3.5 text-[0.85rem] font-bold transition hover:border-primary data-[state=copied]:border-primary data-[state=copied]:bg-primary-soft data-[state=copied]:text-primary"
+      className="inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-full border-[1.5px] border-line-strong bg-surface px-4 text-[0.9rem] font-bold transition hover:border-primary data-[state=copied]:border-primary data-[state=copied]:bg-primary-soft data-[state=copied]:text-primary"
       data-state={state}
     >
       {state === 'copied' ? (
-        <Check size={16} aria-hidden="true" />
+        <Check size={17} aria-hidden="true" />
       ) : (
-        <Copy size={16} aria-hidden="true" />
+        <Copy size={17} aria-hidden="true" />
       )}
       <span aria-live="polite">
         {state === 'copied'

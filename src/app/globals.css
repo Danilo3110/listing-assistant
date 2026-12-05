@@ -39,6 +39,9 @@
   --color-blue-soft: #e5ecfa;
   --color-danger: #b4442c;
   --color-danger-soft: #fbe9e4;
+  /* Bars in the analytics charts: the brand green, stepped so it clears the chart checks on each
+     theme (lightness band, chroma, 3:1 against the card). */
+  --color-chart: #16805c;
 
   --shadow-soft: 0 18px 40px -26px rgb(25 29 27 / 0.4);
   --shadow-bar: 0 -10px 30px -18px rgb(25 29 27 / 0.35);
@@ -75,6 +78,7 @@
     --color-blue-soft: #19243c;
     --color-danger: #f28a72;
     --color-danger-soft: #371b15;
+    --color-chart: #3fae84;
     --shadow-soft: 0 18px 40px -26px rgb(0 0 0 / 0.8);
     --shadow-bar: 0 -10px 30px -18px rgb(0 0 0 / 0.7);
   }

@@ -6,7 +6,7 @@ import { APIError } from 'better-auth/api';
 import { auth } from './auth';
 
 // `email` is sent back so the form can show it again, the password never is.
-export type SignInState = { error: 'missing' | 'credentials' | null; email: string };
+export type SignInState = { error: 'missing' | 'credentials' | 'demo' | null; email: string };
 
 export async function signIn(_previous: SignInState, formData: FormData): Promise<SignInState> {
   const email = String(formData.get('email') ?? '').trim();

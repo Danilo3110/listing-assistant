@@ -12,13 +12,23 @@ import {
 import DeleteItemButton from '@/components/DeleteItemButton';
 import ListingText, { Block } from '@/components/ListingText';
 import PhotoImg from '@/components/PhotoImg';
-import StatusActions from '@/components/StatusActions';
+import MarketPanel from '@/components/MarketPanel';
 import StatusBadge from '@/components/StatusBadge';
 import { card, ghostButton } from '@/components/styles';
 import { getI18n } from '@/i18n/server';
 import type { Translator } from '@/i18n/translator';
-import { CATEGORIES, KP_CONDITIONS, kpSize, type MeasurementKey } from '@/lib/catalog';
+import {
+  CATEGORIES,
+  KP_CONDITIONS,
+  kpColors,
+  kpMaterials,
+  kpSize,
+  measurementUnit,
+  type MeasurementKey,
+} from '@/lib/catalog';
 import { getItem, getSettings, type ItemDetails } from '@/lib/items';
+import { dayValue, today } from '@/lib/market';
+import { requireUser } from '@/lib/session';
 
 export async function generateMetadata({ params }: PageProps<'/items/[id]'>): Promise<Metadata> {
   const id = Number((await params).id);
@@ -84,9 +94,15 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 export default async function ItemPage({ params }: PageProps<'/items/[id]'>) {
   const id = Number((await params).id);
   if (!Number.isInteger(id)) notFound();
-  const [item, settings, t] = await Promise.all([getItem(id), getSettings(), getI18n()]);
+  const [item, settings, t, user] = await Promise.all([
+    getItem(id),
+    getSettings(),
+    getI18n(),
+    requireUser(),
+  ]);
   const { m, price, cm, rich } = t;
   const { listing } = item;
+  const info = CATEGORIES[item.category];
 
   const categoryLabel = m.categories[item.category];
   const heading = listing?.title || item.name || categoryLabel;
@@ -94,7 +110,12 @@ export default async function ItemPage({ params }: PageProps<'/items/[id]'>) {
     .filter(Boolean)
     .join(' · ');
   const measurementEntries = Object.entries(item.measurements) as [MeasurementKey, number][];
-  const kpCategory = listing?.kpCategory ?? CATEGORIES[item.category].kpCategory;
+  const kpCategory = listing?.kpCategory ?? info.kpCategory;
+  // KP's own words where the owner's match them, otherwise what the owner wrote.
+  const kpColor = info.kpColor ? kpColors(item.color).join(', ') || item.color : null;
+  const kpMaterial = info.kpMaterials
+    ? kpMaterials(item.material, item.category).join(', ') || item.material
+    : null;
   const delivery = [
     settings.pickup && m.listing.kp.pickup,
     settings.shipping && m.listing.kp.shipping,
@@ -104,8 +125,12 @@ export default async function ItemPage({ params }: PageProps<'/items/[id]'>) {
   const kpFields = [
     { label: m.listing.kp.category, value: kpCategory },
     { label: m.listing.kp.condition, value: item.condition && KP_CONDITIONS[item.condition] },
-    { label: m.listing.kp.size, value: kpSize(item.size) },
+    { label: m.listing.kp.size, value: kpSize(item.size, item.category) },
     { label: m.listing.kp.brand, value: item.brand },
+    { label: m.listing.kp.color, value: kpColor },
+    { label: m.listing.kp.material, value: kpMaterial },
+    { label: m.listing.kp.fixed, value: item.priceFixed && m.common.yes },
+    { label: m.listing.kp.exchange, value: item.exchange && m.common.yes },
     { label: m.listing.kp.delivery, value: delivery },
   ].filter((field) => field.value);
   const command = <strong>{m.items.command}</strong>;
@@ -132,7 +157,11 @@ export default async function ItemPage({ params }: PageProps<'/items/[id]'>) {
         <div className="flex items-start gap-3 rounded-2xl border border-amber/20 bg-amber-soft px-4 py-3.5 text-amber">
           <MessageSquareText size={20} aria-hidden="true" className="mt-0.5 shrink-0" />
           <p className="text-[0.95rem]">
-            {item.listingOutdated ? m.item.outdated : rich(m.item.waiting, { command })}
+            {item.listingOutdated
+              ? m.item.outdated
+              : user.role === 'owner'
+                ? rich(m.item.waiting, { command })
+                : m.item.waitingSelf}
           </p>
         </div>
       )}
@@ -210,15 +239,25 @@ export default async function ItemPage({ params }: PageProps<'/items/[id]'>) {
             </a>
           </Block>
         )}
+      </section>
 
-        <Block title={m.listing.status}>
-          <StatusActions
-            itemId={item.id}
-            status={item.status}
-            hasListing={listing !== null}
-            price={item.soldPrice ?? listing?.price ?? item.priceEstimate}
-          />
-        </Block>
+      <section aria-labelledby="market-title" className={`${card} grid gap-5`}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="market-title" className="text-lg">
+            {m.market.title}
+          </h2>
+          <StatusBadge status={item.status} />
+        </div>
+        <MarketPanel
+          itemId={item.id}
+          status={item.status}
+          hasListing={listing !== null}
+          listingPrice={listing?.price ?? null}
+          createdAt={item.createdAt}
+          events={item.events}
+          postings={item.postings}
+          today={dayValue(today())}
+        />
       </section>
 
       <section aria-labelledby="input-title" className={`${card} grid gap-5`}>
@@ -244,9 +283,32 @@ export default async function ItemPage({ params }: PageProps<'/items/[id]'>) {
         <dl className="grid gap-x-6 gap-y-3 text-[0.95rem] sm:grid-cols-2">
           {item.name && <Field label={m.item.fields.name}>{item.name}</Field>}
           {item.brand && <Field label={m.item.fields.brand}>{item.brand}</Field>}
+          {item.model && <Field label={m.item.fields.model}>{item.model}</Field>}
+          {item.size && (
+            <Field label={m.item.fields.size}>
+              {item.size}
+              {item.fit && ` · ${m.fits[item.fit]}`}
+            </Field>
+          )}
+          {item.color && <Field label={m.item.fields.color}>{item.color}</Field>}
+          {item.material && <Field label={m.item.fields.material}>{item.material}</Field>}
+          {item.purchase && <Field label={m.item.fields.purchase}>{item.purchase}</Field>}
+          {item.productLink && (
+            <Field label={m.item.fields.productLink}>
+              <a
+                href={item.productLink}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex max-w-full items-center gap-1 font-semibold break-all text-primary underline underline-offset-2"
+              >
+                {new URL(item.productLink).hostname.replace(/^www\./, '')}
+                <ExternalLink size={14} aria-hidden="true" className="shrink-0" />
+              </a>
+            </Field>
+          )}
           {measurementEntries.map(([key, value]) => (
             <Field key={key} label={m.measurements[key].label}>
-              {cm(value)} {m.common.cm}
+              {cm(value)} {m.common[measurementUnit(key)]}
             </Field>
           ))}
           {item.customMeasurements.map(({ label, cm: value }, index) => (
@@ -261,6 +323,8 @@ export default async function ItemPage({ params }: PageProps<'/items/[id]'>) {
           {item.originalPrice && (
             <Field label={m.item.fields.originalPrice}>{price(item.originalPrice)}</Field>
           )}
+          {item.priceFixed && <Field label={m.item.fields.priceFixed}>{m.common.yes}</Field>}
+          {item.exchange && <Field label={m.item.fields.exchange}>{m.common.yes}</Field>}
         </dl>
 
         {item.features.length > 0 && (

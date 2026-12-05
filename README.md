@@ -1,4 +1,4 @@
-# Oglas Studio – from phone photos to a ready classified ad
+# Oglas Studio – from phone photos to a sold item
 
 ![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-149eca?logo=react&logoColor=white)
@@ -8,100 +8,159 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169e1?logo=postgresql&logoColor=white)
 [![CI](https://github.com/Danilo3110/listing-assistant/actions/workflows/ci.yml/badge.svg)](https://github.com/Danilo3110/listing-assistant/actions/workflows/ci.yml)
 
-A private web app for selling second-hand clothes on [KupujemProdajem](https://www.kupujemprodajem.com), Serbia's largest classifieds site. The owner photographs an item on their phone, adds a few measurements and notes, and gets back a finished listing: a searchable title, a clear description, a price that sells quickly, the values for the KP posting form and lightly edited photos in the right order.
+Oglas Studio is a web app for selling second-hand clothes, shoes and bags on [KupujemProdajem](https://www.kupujemprodajem.com) (KP), Serbia's largest classifieds site, and on Facebook or Instagram. You photograph an item on your phone and add a few measurements and notes. You get back a finished listing: a title people search for, a clear description, a price that sells quickly, the values for KP's posting form and lightly edited photos in the right order. Once the item is posted, the app keeps track of where it's listed, every price cut and the final sale, and shows what you've earned and how long things take to sell.
 
-The writing, the product and price research and the photo edits are done by Claude in a chat (Claude Code), not by an API built into the app. The app stores everything and exposes a small token-protected API, and a script in the repository does the rest. Running it costs nothing beyond the hosting free tiers.
+## Live demo
+
+**[oglas-studio.vercel.app](https://oglas-studio.vercel.app)** – press **"Probaj demo"** on the home page, or sign in with:
+
+| Email    | `demo@oglas-studio.example` |
+| -------- | --------------------------- |
+| Password | `probaj-demo`               |
+
+The demo account is shared by everyone who tries it. It holds eight sample items in every stage, from waiting for a listing to sold, with a few months of sales history behind the analytics. You can change anything: add and edit items, write listings, record sales. Uploading photos is turned off, and the account is put back as it was every night. The interface is in Serbian by default; switch to English in the top corner.
 
 ## How it works
 
 ```
-phone (owner)                  app on Vercel                       chat with Claude Code
--------------                  -------------                       ---------------------
+phone                          app on Vercel                       AI agent on the owner's computer
+-----                          -------------                       --------------------------------
 photos, measurements,   --->   items, photos (private Blob),
 ticks, notes                   status "Waiting"
                                                                    "obradi"
-                                        <--- npm run agent pull ---  reads the item and the photos
-                                                                     reads labels, finds the product,
+                                        <--- npm run agent pull ---  reads the item and the photos,
+                                                                     reads the labels, finds the product,
                                                                      compares prices on KP,
                                                                      writes the listing in Serbian,
                                                                      crops and straightens the photos
                                         <--- npm run agent push ---
 copy the text, save the        status "Listing ready",
 photos, post on KP             listing + edited photos
-mark as posted, then sold
+record where it's posted,      sales history, analytics
+price cuts and the sale
 ```
 
-The full processing workflow, including the rules for titles, prices and photo edits, is in [docs/PROCESSING.md](docs/PROCESSING.md).
+The writing, the product and price research and the photo edits are done by an AI agent in a chat session on the owner's computer, not by an API built into the app, so there's no API key to pay for. The app stores everything and exposes a small token-protected API, and a script in the repository does the rest. The full processing workflow, including the rules for titles, prices and photo edits, is in [docs/PROCESSING.md](docs/PROCESSING.md).
+
+The agent only processes the owner's items. Invited users, and the demo, write their own listings in the app.
 
 ## Features
 
-- **Fast entry on a phone:**
-  - up to 10 photos per item, picked from the camera or the gallery, or dragged in on a computer
-  - originals are stored untouched at full resolution: the browser only makes a small thumbnail, and in production uploads the original straight to Vercel Blob, so the 4.5 MB function limit doesn't apply
-  - every field is optional except the kind of item: the brand can be read from the label, the price is suggested from research
-  - measurement fields that match the kind of item (chest, shoulders, length and sleeve for tops; waist, outseam, inseam and leg opening for trousers), each with a hint on how to measure, plus custom ones
-  - quick ticks that buyers ask about (waterproof, down, detachable hood, ski pass pocket, braces, receipt …), defects and free notes
-  - the owner's price estimate, the lowest price they would accept (private, never written in the listing) and what it cost new
-  - the form keeps the kind of item after saving, so a pile of jackets goes in quickly
-- **A listing ready to copy:**
-  - title, description and price, each with a copy button
-  - "For the KP form": category, condition, size (`XL (52)`), brand and delivery, mapped to the choices in KupujemProdajem's own form
-  - the price note and the comparable KP listings the price is based on
-  - edited photos in listing order with the cover marked, downloadable one by one or as a zip
-  - the owner can write the listing themselves or edit the suggested one; processing the item again keeps their wording
-- **Status tracking:** waiting, listing ready, posted, sold (with the final price), filters and counts on the list. Editing an item after its listing was written puts it back in the queue.
-- **Two languages and dark mode:** Serbian and English interface (listings themselves are always in Serbian), and a light, dark or system theme. Both are remembered in a cookie and rendered on the server, so there's no flash on load.
-- **Private by design:** one owner account, no public sign-up. Photos sit in a private Blob store and are only served to the signed-in owner, through short-lived signed links.
-- **Tested:** 73 Vitest tests for validation, price and size parsing, image type detection, the agent token, the photo geometry, the translator and the Server Actions (with a mocked database), and GitHub Actions runs lint, type check, tests and a production build on every push.
+### Fast entry on a phone
+
+- Up to 15 photos per item, the most KP accepts, from the camera or the gallery, or dragged in on a computer.
+- Photos upload in the background, three at a time, while you fill in the rest of the form, so saving is instant. The browser makes a copy of at most 3000 px at JPEG quality 0.92 first: about half the size of a phone photo, still sharp enough to read every label, and without GPS or other metadata.
+- 18 kinds of items in five groups: jackets, vests, hoodies, sweaters, shirts and T-shirts; trousers, jeans and ski pants; sneakers, shoes and boots; backpacks and bags; caps, gloves and belts.
+- Measurement fields that match the kind of item, each with a hint on how to measure: chest, shoulders, length and sleeve for tops, waist and inseam for trousers, insole length for shoes, height, width, depth and volume for bags.
+- Brand, model, size and how it fits against the label, colour, material, condition, defects and free notes. Every field is optional except the kind of item: the brand can be read from the label, and the price comes from research.
+- Quick ticks that buyers ask about (waterproof, down, detachable hood, receipt …), a link to the product page, where it was bought, and KP's "fixed price" and "exchange" boxes.
+- Your own price estimate, the lowest price you'd accept (private, never written in the listing) and what it cost new.
+- The form keeps the kind of item after saving, so a pile of jackets goes in quickly.
+
+### A listing ready to copy
+
+- One-click copy buttons for the title, the description and the price, each on its own, ready to paste into KP's form.
+- "For the KP form": category, condition, size (`XL (52)`, `43`), colour, material, brand, fixed price, exchange and delivery, mapped to the choices in KP's own form.
+- The price note and the comparable KP listings the price is based on.
+- Edited photos in listing order with the cover marked, downloadable one by one or as a zip.
+- You can write the listing yourself or edit the suggested one. Processing the item again keeps your wording.
+
+### Sales tracking
+
+- Statuses that follow an item through the market: waiting, listing ready, on sale, paused, taken down and sold.
+- Record each step with the day it happened (today by default, any earlier day allowed): posted, price changed, paused, back on sale, taken down, sold.
+- A price cut is a price change, kept in the item's history: the list shows the current price with the first one struck through.
+- Where it's listed – KP, Facebook, Instagram or elsewhere – each with a link to the ad.
+- Days on sale, counted without the days the ad was paused or taken down.
+- A history of every step, and undo for the last one.
+
+### Analytics
+
+- Earnings per month for the last year, with the best month marked, a value on hover or focus and a table view of the same numbers.
+- Totals: earned, items sold, the average sale price, and what's on sale now and for how much.
+- Time to sell: the average and median days on sale, and the items that have been on sale longest.
+- Discounts: how far the final price was from the first asking price, how often you lowered it, and how much of what it cost new you got back.
+- All of it broken down by kind of item.
+
+### Accounts
+
+- Invite-only: the owner creates an invitation link, valid for 7 days and usable once, and sends it however they like. There's no public sign-up and no email service.
+- Forgotten password: the owner creates a new-password link for that account, valid for 24 hours and usable once. Setting the new password signs the account out everywhere.
+- Every account sees only its own items, photos, listings and analytics.
+- A public demo account, reset every night, that can't store files.
+
+### Everywhere
+
+- Serbian and English interface (listings themselves are always in Serbian), and a light, dark or system theme. Both are remembered in a cookie and rendered on the server, so there's no flash on load.
+- Built for a phone first: a bottom navigation bar, large touch targets and forms that work with one thumb.
+
+## Privacy and security
+
+- **Your items are yours.** Every page, Server Action and route handler looks items up by id **and** owner, because Server Actions are public POST endpoints. Another account can't read or change your items, even by guessing ids.
+- **Photos are private.** They sit in a private Vercel Blob store. Opening one checks that it belongs to you and then redirects to a signed link that expires after 15 minutes.
+- **No open sign-up.** Better Auth's own endpoints are closed except reading and ending the session: signing in, joining with an invitation and setting a new password go through Server Actions with their own checks. Invitation and new-password tokens are 32 random bytes, and only their SHA-256 is stored, so a database leak doesn't reveal working links. Each link is claimed in one atomic update, so it can't be used twice at the same time.
+- **The agent API** accepts only a bearer token compared in constant time, and only ever sees the owner's items.
+- **The demo account** has a public password, so it can't upload photos, can't create links, can't reach other accounts, and its samples are rebuilt every night.
+- **No secrets in the repository.** The code is public; the data and every key live only in the hosting project's environment variables and a local, git-ignored `.env`.
 
 ## Tech stack
 
-| Area      | Used                                                                         |
-| --------- | ---------------------------------------------------------------------------- |
-| Framework | Next.js 16 (App Router, Server Actions, Turbopack)                           |
-| UI        | React 19, Tailwind CSS 4, lucide-react                                       |
-| Data      | PostgreSQL, Prisma 7 with the `pg` driver adapter, Zod 4                     |
-| Files     | Vercel Blob (private access, direct uploads from the browser, signed links)  |
-| Auth      | Better Auth (email and password, sign-up turned off)                         |
-| Photos    | sharp in the processing script, fflate for zip downloads                     |
-| Language  | TypeScript in strict mode                                                    |
-| Testing   | Vitest, GitHub Actions                                                       |
-| Tooling   | ESLint (Next.js core web vitals rules), Prettier with Tailwind class sorting |
-| Hosting   | Vercel, Prisma Postgres                                                      |
+| Area      | Used                                                                            |
+| --------- | ------------------------------------------------------------------------------- |
+| Framework | Next.js 16 (App Router, Server Actions, Turbopack)                              |
+| UI        | React 19, Tailwind CSS 4, lucide-react                                          |
+| Data      | PostgreSQL, Prisma 7 with the `pg` driver adapter, Zod 4                        |
+| Files     | Vercel Blob (private access, direct uploads from the browser, signed links)     |
+| Auth      | Better Auth (email and password, sign-up turned off, invitations in the app)    |
+| Photos    | Canvas in the browser, sharp in the processing script, fflate for zip downloads |
+| Language  | TypeScript in strict mode                                                       |
+| Testing   | Vitest, GitHub Actions                                                          |
+| Tooling   | ESLint (Next.js core web vitals rules), Prettier with Tailwind class sorting    |
+| Hosting   | Vercel, Prisma Postgres                                                         |
 
 ## Architecture notes
 
-### Photos without quality loss
+### Photos
 
-Phone photos are 3–8 MB, more than a Vercel function accepts in one request. The browser therefore asks `/api/items/[id]/photos/token` for a one-time upload token, limited to a random key in that item's folder, a few image types and 30 MB. It then uploads the original straight to Blob, and registers it with the app together with a 480 px thumbnail. The server reads the first bytes of the stored file to check that it really is a JPEG, PNG or WebP and to get its size. Grids load the thumbnails. A photo opened in full redirects to a signed Blob link that expires after 15 minutes.
+Each photo is prepared in the browser as soon as it's picked: a copy of at most 3000 px and a 480 px thumbnail. Both are uploaded right away under `uploads/` with a random 128-bit name, at most three photos at a time. In production the browser uploads straight to Vercel Blob with a short-lived token from `/api/uploads/token`, because a function accepts at most 4.5 MB per request; in development the files go to `/api/uploads` and a local `.data` folder through the same `PhotoStorage` interface, so the app runs without any cloud account.
 
-In development, photos go to a local `.data` folder through the same `PhotoStorage` interface, so the app runs without any cloud account.
+Saving the item sends only the keys. The server checks that each key is a valid upload pair, reads the first bytes of the stored file to confirm it's really a JPEG, PNG or WebP and to get its size, and registers it as the item's photo. Uploads that were never saved are deleted after a day.
+
+### Sales history as events
+
+An item's market life is a list of dated events: posted, price, paused, resumed, removed, sold. The status, the current and first price, the days on sale and the sale itself are all worked out from that list (`src/lib/market.ts`), so they can't disagree with each other. A new event is checked against the item's current status, has to be dated between the last event and today, and a price change has to change the price. Undo deletes the last event and works everything out again. Dates are calendar days in Serbia, stored at midnight UTC, so a sale recorded late in the evening lands on the right day.
+
+### Analytics
+
+`src/lib/analytics.ts` turns the items and their events into the numbers on the analytics page in one pure function, which keeps it easy to test. The month chart is plain HTML and CSS: one colour, thin bars with rounded tops on a quiet grid, round axis steps, a label only on the best month, a tooltip per bar for mouse, touch and keyboard, and a table with the same numbers for screen readers.
+
+### Invitations and the demo
+
+An invitation or new-password link carries a random token; the database keeps only its SHA-256, the kind of link, who made it and when it expires. Joining checks the link, claims it with a single conditional update, creates the account and signs it in.
+
+The demo account is rebuilt on its first visit of a new day: a conditional update on `demoResetAt` makes sure only one request does it, then its items are replaced by the samples, with sales dated relative to today so the analytics always have something to show. The sample photos are drawn by `scripts/demo-images.mjs` and committed in `public/demo/`.
 
 ### The agent API
 
 ```
-GET    /api/agent/items?status=WAITING          items with Serbian labels, KP values, settings and photo links
+GET    /api/agent/items?status=WAITING          the owner's items with Serbian labels, KP values, settings and photo links
 GET    /api/agent/photos/[id]                   an original photo
 DELETE /api/agent/items/[id]/final-photos       clears the previous edited set
 POST   /api/agent/items/[id]/final-photos       one edited photo and its thumbnail
-PUT    /api/agent/items/[id]/listing            the listing (Zod-validated), item becomes READY
+PUT    /api/agent/items/[id]/listing            the listing (Zod-validated), a waiting item becomes READY
 ```
 
-Every route compares the `Authorization: Bearer` header with `AGENT_TOKEN` in constant time (on SHA-256 digests, so the lengths don't leak either). The listing is saved last, so an item never shows up as ready with half its photos.
+Every route compares the `Authorization: Bearer` header with `AGENT_TOKEN` in constant time (on SHA-256 digests, so the lengths don't leak either), and only finds items of the owner's account. The listing is saved last, so an item never shows up as ready with half its photos.
 
-The script (`scripts/agent.ts`) keeps one folder per item under `work/<app host>/`, so items of the local and the deployed app never mix. Photo edits are described in a small JSON file (order, quarter turns, straightening, crop, light) and rendered with sharp: straightening cuts the largest centred rectangle without empty corners, and the result is a 2400 px JPEG under 4 MB with all metadata (including GPS) removed.
-
-### Access checks
-
-`proxy.ts` sends visitors without a session cookie to the sign-in page. That's only a shortcut: every page, Server Action and route handler checks the session itself and looks items up by id **and** owner, because Server Actions are public POST endpoints.
+The script (`scripts/agent.ts`) keeps one folder per item under `work/<app host>/`, so items of the local and the deployed app never mix. Photo edits are described in a small JSON file (order, quarter turns, straightening, crop, light) and rendered with sharp: straightening cuts the largest centred rectangle without empty corners, and the result is a 2400 px JPEG under 4 MB with all metadata removed.
 
 ### Translations
 
-Texts are typed TypeScript objects. The Serbian dictionary is the source, and the English one is typed from it, so a missing key fails the type check. Serbian has three plural forms ("1 slika, 3 slike, 5 slika"), picked with `Intl.PluralRules`, and prices and measurements are formatted per language (`12.500 din` / `12,500 RSD`). The messages are passed once from the root layout to a client context, so Client Components share them without each importing the dictionaries. Error messages travel between server and browser as codes and are translated where they're shown.
+Texts are typed TypeScript objects. The Serbian dictionary is the source, and the English one is typed from it, so a missing key fails the type check. Serbian has three plural forms ("1 slika, 3 slike, 5 slika"), picked with `Intl.PluralRules`, and prices, months and measurements are formatted per language (`12.500 din` / `12,500 RSD`). Error messages travel between server and browser as codes and are translated where they're shown.
 
 ### Dark mode
 
-Colours are Tailwind theme tokens (`bg-paper`, `text-ink`, `bg-primary` …) whose values switch with a `dark` variant. The variant applies when `<html data-theme="dark">` is set, or when the theme is "system" and the device prefers dark. The server renders the attribute from a cookie, so the first paint already has the right colours.
+Colours are Tailwind theme tokens (`bg-paper`, `text-ink`, `bg-primary`, `bg-chart` …) whose values switch with a `dark` variant. The variant applies when `<html data-theme="dark">` is set, or when the theme is "system" and the device prefers dark. The server renders the attribute from a cookie, so the first paint already has the right colours.
 
 ## Getting started
 
@@ -118,61 +177,80 @@ npm run dev          # http://127.0.0.1:5186
 
 The dev server also listens on your local network, so you can open it on your phone (`http://<your computer's IP>:5186`) and add items with the real camera. On Windows, `start.cmd` installs the dependencies on first run, starts the server and opens the browser.
 
-| Script               | What it does                                                           |
-| -------------------- | ---------------------------------------------------------------------- |
-| `npm run dev`        | Development server on http://127.0.0.1:5186                            |
-| `npm run build`      | Production build                                                       |
-| `npm run start`      | Serves the production build on http://127.0.0.1:5187                   |
-| `npm run db:start`   | Starts the local Postgres server in the background                     |
-| `npm run db:migrate` | Applies database migrations                                            |
-| `npm run db:seed`    | Creates or updates the owner's account                                 |
-| `npm run db:studio`  | Opens Prisma Studio                                                    |
-| `npm run agent`      | The processing script, see [docs/PROCESSING.md](docs/PROCESSING.md)    |
-| `npm run lint`       | ESLint                                                                 |
-| `npm run typecheck`  | TypeScript check without emitting files                                |
-| `npm test`           | Runs the Vitest tests once (`npm run test:watch` to keep them running) |
-| `npm run format`     | Prettier, including Tailwind class order                               |
+To try the demo locally, sign in as the owner, open **Settings → Users** ("Korisnici") and create the demo account.
+
+| Script                         | What it does                                                           |
+| ------------------------------ | ---------------------------------------------------------------------- |
+| `npm run dev`                  | Development server on http://127.0.0.1:5186                            |
+| `npm run build`                | Production build                                                       |
+| `npm run start`                | Serves the production build on http://127.0.0.1:5187                   |
+| `npm run db:start`             | Starts the local Postgres server in the background                     |
+| `npm run db:migrate`           | Creates and applies migrations in development                          |
+| `npm run db:seed`              | Creates or updates the owner's account                                 |
+| `npm run db:studio`            | Opens Prisma Studio                                                    |
+| `npm run agent`                | The processing script, see [docs/PROCESSING.md](docs/PROCESSING.md)    |
+| `node scripts/demo-images.mjs` | Draws the demo account's sample photos into `public/demo/`             |
+| `npm run lint`                 | ESLint                                                                 |
+| `npm run typecheck`            | TypeScript check without emitting files                                |
+| `npm test`                     | Runs the Vitest tests once (`npm run test:watch` to keep them running) |
+| `npm run format`               | Prettier, including Tailwind class order                               |
 
 ## Project structure
 
 ```
 .github/workflows/     CI: lint, type check, tests and build on every push
-docs/PROCESSING.md     how items are processed in a chat with Claude Code
+docs/PROCESSING.md     how the AI agent processes items
 prisma/
-  schema.prisma        items, photos, listings, settings and the Better Auth tables
+  schema.prisma        items, photos, listings, sales events, postings, invitations, settings
+                       and the Better Auth tables
   migrations/          SQL migrations
   seed.ts              the owner's account from .env
-scripts/agent.ts       processing script: list, pull, render, push
+public/demo/           the demo account's sample photos
+scripts/
+  agent.ts             processing script: list, pull, render, push
+  demo-images.mjs      draws the demo photos
 src/
   app/
     page.tsx           landing page
-    login/             sign-in
-    (app)/             signed-in area: header, items list, item details, new and edit
-                       forms, settings
-    api/items/         photo upload token, photo registration, zip download
+    login/             sign-in, with the demo button
+    join/, reset/      joining with an invitation, setting a new password
+    (app)/             signed-in area: items list, item details with the sales panel, new and
+                       edit forms, analytics, settings, users (owner only)
+    api/uploads/       photo uploads before an item is saved (Blob token, or local in development)
+    api/items/         zip download of an item's photos
     api/photos/        serves a photo (signed Blob link or local file)
     api/agent/         the token-protected API for the processing script
-  components/          ItemForm, PhotoField, ListingText, StatusActions, Preferences
-                       (language and theme) and smaller pieces
+    api/auth/          Better Auth, reduced to reading and ending the session
+  components/          ItemForm, PhotoField, ListingText, CopyButton, MarketPanel, MonthChart,
+                       UsersPanel, JoinForm, Preferences (language and theme) and smaller pieces
   i18n/
     config.ts          languages, themes, Accept-Language parsing
     messages/          sr.ts (source) and en.ts (typed from it)
-    translator.ts      format, plural, rich text, prices and measurements
+    translator.ts      format, plural, rich text, prices, months and measurements
     server.ts          getI18n() for Server Components
     client.tsx         I18nProvider and useI18n() for Client Components
   lib/
-    catalog.ts         categories, measurements, features and their KP equivalents
+    catalog.ts         kinds of items, measurements, features and their KP equivalents
     item.ts            item validation (Zod), shared by the form and the Server Actions
-    listing.ts         validation of the listing the owner writes
-    item-actions.ts    Server Actions: create, update, delete, save listing, change status
-    photos.ts          photo checks and registration
+    item-actions.ts    Server Actions: create, update and delete items, save the listing
+    market.ts          sales events: allowed steps, status, prices and days on sale
+    market-actions.ts  Server Actions: record or undo a step, places and links
+    analytics.ts       the numbers on the analytics page
+    invites.ts         invitation and new-password tokens
+    invite-actions.ts  Server Actions: create links, join, set a new password
+    demo-reset.ts      the demo account's samples and nightly reset
+    prepare-photo.ts   resizing and background uploads in the browser
+    uploads.ts         checks and registration of uploaded photos
+    photos.ts          photo checks and errors
     storage.ts         Vercel Blob and local folder behind one interface
-    agent.ts           agent token check and the listing schema
+    agent.ts           agent token check, the owner-only filter and the listing schema
     photo-edit.ts      straightening and crop geometry for the script
     image-info.ts      image type and size from the first bytes
   proxy.ts             sends visitors without a session to the sign-in page
   **/*.test.ts         Vitest tests, next to the code they test
 ```
+
+Tests cover validation, the sales rules and analytics, invitation tokens, upload keys, the upload queue, price and size parsing, image type detection, the agent token, the photo geometry, the translator and the Server Actions (with a mocked database). GitHub Actions runs lint, type check, tests and a production build on every push.
 
 ## License
 

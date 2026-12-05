@@ -1,5 +1,12 @@
-import { isAgentRequest, unauthorized } from '@/lib/agent';
-import { CATEGORIES, KP_CONDITIONS, kpSize } from '@/lib/catalog';
+import { AGENT_ITEMS, isAgentRequest, unauthorized } from '@/lib/agent';
+import {
+  CATEGORIES,
+  KP_CONDITIONS,
+  kpColors,
+  kpMaterials,
+  kpSize,
+  measurementUnit,
+} from '@/lib/catalog';
 import { db } from '@/lib/db';
 import {
   isStatus,
@@ -10,9 +17,9 @@ import {
 } from '@/lib/items';
 import { sr } from '@/i18n/messages/sr';
 
-// Items for the processing script: everything a listing is written from, with links to the
-// original photos. Labels are Serbian whatever the owner's interface language, because listings
-// on KupujemProdajem are. ?status=WAITING (default), READY, POSTED, SOLD or all.
+// The owner's items for the processing script: everything a listing is written from, with links
+// to the original photos. Labels are Serbian whatever the owner's interface language, because
+// listings on KupujemProdajem are. ?status=WAITING (default), any other status, or all.
 export async function GET(request: Request) {
   if (!isAgentRequest(request)) return unauthorized();
 
@@ -23,7 +30,7 @@ export async function GET(request: Request) {
   }
 
   const items = await db.item.findMany({
-    where: param === 'all' ? {} : { status: param },
+    where: { ...AGENT_ITEMS, ...(param === 'all' ? {} : { status: param }) },
     orderBy: { createdAt: 'asc' },
     include: {
       photos: { where: { kind: 'ORIGINAL' }, orderBy: { position: 'asc' } },
@@ -37,23 +44,37 @@ export async function GET(request: Request) {
       id: item.id,
       name: item.name,
       brand: item.brand,
+      model: item.model,
       category: item.category,
       categoryLabel: sr.categories[item.category],
       size: item.size,
-      kpSize: kpSize(item.size),
+      kpSize: kpSize(item.size, item.category),
+      fit: item.fit,
+      fitLabel: item.fit ? sr.fits[item.fit] : null,
+      color: item.color,
+      kpColors: kpColors(item.color),
+      material: item.material,
+      kpMaterials: kpMaterials(item.material, item.category),
       condition: item.condition,
       conditionLabel: item.condition ? sr.conditions[item.condition] : null,
       kpCondition: item.condition ? KP_CONDITIONS[item.condition] : null,
       kpCategory: CATEGORIES[item.category].kpCategory,
-      measurements: Object.entries(readMeasurements(item.measurements)).map(([key, cm]) => ({
+      // In cm, except a bag's volume in litres: see unit.
+      measurements: Object.entries(readMeasurements(item.measurements)).map(([key, value]) => ({
         key,
         label: sr.measurements[key as keyof typeof sr.measurements].label,
-        cm,
+        value,
+        unit: measurementUnit(key as keyof typeof sr.measurements),
       })),
       customMeasurements: readCustomMeasurements(item.customMeasurements),
       features: readFeatures(item.features).map((key) => ({ key, label: sr.features[key] })),
       defects: item.defects,
       notes: item.notes,
+      productLink: item.productLink,
+      purchase: item.purchase,
+      // Ticked in KP's form ("Fiksno", "Zamena"), not written in the text.
+      priceFixed: item.priceFixed,
+      exchange: item.exchange,
       prices: {
         paidNew: item.originalPrice,
         ownerEstimate: item.priceEstimate,

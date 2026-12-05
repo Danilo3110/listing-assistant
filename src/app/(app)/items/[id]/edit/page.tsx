@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import ItemForm from '@/components/ItemForm';
 import { getI18n } from '@/i18n/server';
 import { getItem, toFormValues } from '@/lib/items';
+import { requireUser } from '@/lib/session';
 import { usesBlob } from '@/lib/storage';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -13,7 +14,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function EditItemPage({ params }: PageProps<'/items/[id]/edit'>) {
   const id = Number((await params).id);
   if (!Number.isInteger(id)) notFound();
-  const [item, { m }] = await Promise.all([getItem(id), getI18n()]);
+  const [item, { m }, user] = await Promise.all([getItem(id), getI18n(), requireUser()]);
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -26,6 +27,7 @@ export default async function EditItemPage({ params }: PageProps<'/items/[id]/ed
         initialValues={toFormValues(item)}
         initialPhotoIds={item.originals.map((photo) => photo.id)}
         directUpload={usesBlob()}
+        demo={user.role === 'demo'}
       />
     </div>
   );

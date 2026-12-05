@@ -2,12 +2,13 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutGrid, Plus, Settings } from 'lucide-react';
+import { ChartColumn, LayoutGrid, Plus, Settings } from 'lucide-react';
 import { useI18n } from '@/i18n/client';
 
 const LINKS = [
   { href: '/items', key: 'items', icon: LayoutGrid },
   { href: '/items/new', key: 'newItem', icon: Plus },
+  { href: '/analytics', key: 'analytics', icon: ChartColumn },
   { href: '/settings', key: 'settings', icon: Settings },
 ] as const;
 
@@ -46,7 +47,7 @@ export function BottomNav() {
       aria-label={m.nav.menu}
       className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
     >
-      <ul className="mx-auto grid h-16 max-w-md grid-cols-3">
+      <ul className="mx-auto grid h-16 max-w-md grid-cols-4">
         {LINKS.map(({ href, key, icon: Icon }) => {
           const isNew = href === '/items/new';
           return (

@@ -1,25 +1,20 @@
 import { describe, expect, it, vi } from 'vitest';
-import { contentTypeOf, isUploadKey, PhotoError } from './photos';
+import { contentTypeOf, isPhotoErrorCode, PhotoError, removePhotos } from './photos';
+import { getStorage } from './storage';
 
-// Only the pure helpers are tested here: no database or storage is needed.
-vi.mock('./db', () => ({ db: {} }));
-vi.mock('./storage', () => ({ getStorage: vi.fn(), readStart: vi.fn() }));
+// No real database or storage: removePhotos is checked against mocks.
+vi.mock('./db', () => ({ db: { photo: { deleteMany: vi.fn() } } }));
+vi.mock('./storage', () => ({ getStorage: vi.fn() }));
 
-describe('isUploadKey', () => {
-  const key = 'items/12/original/0f8b6c0e-3c7a-4a51-9d0e-2b1f4a7c9e11-full.jpg';
-
-  it('accepts a random key in the item’s own folder', () => {
-    expect(isUploadKey(12, key)).toBe(true);
-    expect(isUploadKey(12, key.replace('.jpg', '.webp'))).toBe(true);
-  });
-
-  it('refuses keys of another item, another folder or another kind of file', () => {
-    expect(isUploadKey(13, key)).toBe(false);
-    expect(isUploadKey(1, key)).toBe(false); // "items/1" must not match "items/12"
-    expect(isUploadKey(12, key.replace('original', 'final'))).toBe(false);
-    expect(isUploadKey(12, key.replace('.jpg', '.svg'))).toBe(false);
-    expect(isUploadKey(12, 'items/12/original/../../13/original/x-full.jpg')).toBe(false);
-    expect(isUploadKey(12, 'items/12/original/short-full.jpg')).toBe(false);
+describe('removePhotos', () => {
+  it('deletes the files, but never the demo account’s shared sample photos', async () => {
+    const remove = vi.fn();
+    vi.mocked(getStorage).mockReturnValue({ remove } as never);
+    await removePhotos([
+      { id: 'a', pathname: 'uploads/a-full.jpg', thumbPathname: 'uploads/a-thumb.jpg' },
+      { id: 'b', pathname: 'demo/jacket-1-full.jpg', thumbPathname: 'demo/jacket-1-thumb.jpg' },
+    ]);
+    expect(remove).toHaveBeenCalledWith(['uploads/a-full.jpg', 'uploads/a-thumb.jpg']);
   });
 });
 
@@ -35,5 +30,11 @@ describe('PhotoError', () => {
   it('carries a code and the matching HTTP status', () => {
     expect(new PhotoError('tooLarge')).toMatchObject({ code: 'tooLarge', status: 413 });
     expect(new PhotoError('notImage')).toMatchObject({ code: 'notImage', status: 415 });
+    expect(new PhotoError('demo')).toMatchObject({ code: 'demo', status: 403 });
+  });
+
+  it('recognises its own codes, so the form can show them', () => {
+    expect(isPhotoErrorCode('tooMany')).toBe(true);
+    expect(isPhotoErrorCode('toString')).toBe(false);
   });
 });

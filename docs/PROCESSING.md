@@ -1,8 +1,10 @@
 # Processing items ("obradi")
 
-The app has no AI built in, and no API key to pay for. The owner adds items on their phone. Later, in a chat with Claude Code opened in this repository, they write **"obradi"** ("process"). Claude then works through every waiting item with `npm run agent` and the steps below. When it's done, each item has a written listing, a suggested price and edited photos, and its status is "Listing ready".
+The app has no AI built in, and no API key to pay for. The owner adds items on their phone. Later, in a chat with an AI agent opened in this repository on their computer, they write **"obradi"** ("process"). The agent then works through every waiting item with `npm run agent` and the steps below. When it's done, each item has a written listing, a suggested price and edited photos, and its status is "Listing ready".
 
 The script talks to the app through `/api/agent/*` with the `AGENT_TOKEN` bearer token. The same commands work against the local dev server and the deployed app.
+
+Only the **owner's** items are processed: the agent API never returns items of invited users or of the demo account, whatever their status. Invited users write their own listings in the app.
 
 ## Setup (once)
 
@@ -16,7 +18,7 @@ The script talks to the app through `/api/agent/*` with the `AGENT_TOKEN` bearer
 ## Commands
 
 ```bash
-npm run agent -- list [--status WAITING|READY|POSTED|SOLD|all]   # default: all
+npm run agent -- list [--status WAITING|READY|POSTED|PAUSED|REMOVED|SOLD|all]   # default: all
 npm run agent -- pull [--status WAITING] [--id 12]                # default: WAITING; --id pulls one item whatever its status
 npm run agent -- render work/oglas-studio.vercel.app/12-columbia-jakna   # edits.json -> final/*.jpg
 npm run agent -- push work/oglas-studio.vercel.app/12-columbia-jakna     # final photos, then listing.json
@@ -27,10 +29,10 @@ npm run agent -- push work/oglas-studio.vercel.app/12-columbia-jakna     # final
 ```
 work/oglas-studio.vercel.app/12-columbia-jakna/
   item.json        everything the owner entered, with Serbian labels and the KP field values
-  original/01.jpg  the photos exactly as uploaded, in the owner's order
+  original/01.jpg  the photos as uploaded (up to 15, at most 3000 px), in the owner's order
   preview/01.jpg   1600 px copies, to look at
-  edits.json       written by Claude: photo order, crop, straightening, light
-  listing.json     written by Claude: title, description, price and research
+  edits.json       written by the agent: photo order, crop, straightening, light
+  listing.json     written by the agent: title, description, price and research
   final/01.jpg     made by render: 2400 px JPEGs (max 4 MB) and 480 px thumbnails
 ```
 
@@ -39,29 +41,36 @@ work/oglas-studio.vercel.app/12-columbia-jakna/
 ### 1. Pull and read
 
 1. `npm run agent -- list --status WAITING`, then `npm run agent -- pull`.
-2. For each folder, read `item.json` and look at **every** preview. The labels matter most: the brand label, the size label, the composition and care label, a style or model code.
+2. For each folder, read `item.json` and look at **every** preview. The labels matter most: the brand label, the size label, the composition and care label, a style or model code. Shoes, bags and accessories have their own labels: the size inside the tongue or on the insole, the model code on a bag's inner tag.
 3. Note what `item.json` already says, and what's empty. Every field is optional on purpose: the owner adds what they know, the photos carry the rest.
 
 What to check in `item.json`:
 
-| Field                                 | Meaning                                                                                                              |
-| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `brand`                               | Empty means "read it from the labels". If the photos don't show it either, don't guess.                              |
-| `kpCategory`, `kpCondition`, `kpSize` | Values for the KupujemProdajem posting form. `kpCategory` is the default for the kind of item.                       |
-| `measurements`                        | Flat measurements in cm with Serbian labels (`Pazuh – pazuh`, `Dužina` …), plus `customMeasurements`.                |
-| `features`                            | Ticks such as `Vodootporna`, `Kapuljača`, `Imam račun`. True, but say them in your own words.                        |
-| `defects`                             | Must be mentioned in the listing, honestly and calmly, and shown in a photo if there is one.                         |
-| `notes`                               | The owner's own notes in short points. Use the facts, not the wording.                                               |
-| `prices.paidNew`                      | What it cost new, if known.                                                                                          |
-| `prices.ownerEstimate`                | The owner's guess. A hint, not the answer.                                                                           |
-| `prices.lowestAccepted`               | **Private.** Never suggest less, and never mention it in the listing or the price note.                              |
-| `listing`                             | The current listing, if any. See "Owner's text" below.                                                               |
-| `listingOutdated`                     | The item changed after the listing was written: update the listing to match.                                         |
-| `settings`                            | City, pickup and shipping, who the clothes fit (`fitHeight`, `fitWeight`, `build`) and a `footer` for every listing. |
+| Field                                 | Meaning                                                                                                               |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `brand`                               | Empty means "read it from the labels". If the photos don't show it either, don't guess.                               |
+| `model`                               | The model name or code the owner knows (`Air Max 90`, `Oak Harbor II`). Use it to find the product.                   |
+| `kpCategory`, `kpCondition`, `kpSize` | Values for the KupujemProdajem posting form. `kpCategory` is the default for the kind of item.                        |
+| `kpColors`, `kpMaterials`             | KP's own colour and material choices, mapped from the owner's `color` and `material`. Empty if nothing matched.       |
+| `fit`, `fitLabel`                     | How it fits against its label (`Manje od broja` …). Say so in the listing: buyers ask.                                |
+| `measurements`                        | A list of `{ key, label, value, unit }`: flat measurements in `cm`, a bag's volume in `l`. Plus `customMeasurements`. |
+| `productLink`                         | A page of the exact product the owner found. Check it against the labels before you use it.                           |
+| `purchase`                            | Where and when it was bought (`Intersport, 2023`). Mention it only if it helps, e.g. an official store.               |
+| `priceFixed`, `exchange`              | Ticks for KP's "Fiksno" and "Zamena" boxes. Not written in the text; with `priceFixed`, skip "room to haggle".        |
+| `features`                            | Ticks such as `Vodootporna`, `Kapuljača`, `Imam račun`. True, but say them in your own words.                         |
+| `defects`                             | Must be mentioned in the listing, honestly and calmly, and shown in a photo if there is one.                          |
+| `notes`                               | The owner's own notes in short points. Use the facts, not the wording.                                                |
+| `prices.paidNew`                      | What it cost new, if known.                                                                                           |
+| `prices.ownerEstimate`                | The owner's guess. A hint, not the answer.                                                                            |
+| `prices.lowestAccepted`               | **Private.** Never suggest less, and never mention it in the listing or the price note.                               |
+| `listing`                             | The current listing, if any. See "Owner's text" below.                                                                |
+| `listingOutdated`                     | The item changed after the listing was written: update the listing to match.                                          |
+| `settings`                            | City, pickup and shipping, who the clothes fit (`fitHeight`, `fitWeight`, `build`) and a `footer` for every listing.  |
+| `status`                              | Usually `WAITING`. An item already on sale (`POSTED`, `PAUSED` …) keeps its status and its sales history when pushed. |
 
 ### 2. Find the product
 
-Search the web for the exact product: brand + model name or style code from the label + colour. When you find the same item (same model, not just the same brand), note its official name in `productName` and the page in `productUrl`. Use it to get facts right: insulation, membrane, materials, the original price. If you're not sure it's the same product, leave both empty and don't borrow its specifications.
+Start from `productLink` and `model` when the owner gave them. Otherwise search the web for the exact product: brand + model name or style code from the label + colour. When you find the same item (same model, not just the same brand), note its official name in `productName` and the page in `productUrl`. Use it to get facts right: insulation, membrane, materials, the original price. If you're not sure it's the same product, leave both empty and don't borrow its specifications.
 
 ### 3. Research the price
 
@@ -103,7 +112,8 @@ Lično preuzimanje na Novom Beogradu ili slanje kurirskom službom.
 ```
 
 - Every fact comes from the labels, the owner's fields or a product page you're sure about. Leave out what you don't know.
-- Measurements exactly as entered, with their labels. "Odgovara za" comes from the item's measurements and `settings` (height, weight, build).
+- Measurements exactly as entered, with their labels and units. "Odgovara za" comes from the item's measurements and `settings` (height, weight, build). For shoes, say the insole length and whether they run small or large (`fitLabel`); for bags, the volume and size.
+- Colour and material in plain words, from the label when there is one.
 - Defects are always mentioned.
 - Delivery from `settings` (city, pickup, shipping). End with `settings.footer` if it isn't empty.
 - No capital-letter shouting, no keyword lists, no emoji, no phone number.
@@ -162,13 +172,13 @@ Choosing and ordering:
 3. The brand and size labels.
 4. Defects, so buyers see exactly what was described.
 
-Leave out blurry shots and near duplicates. Up to 10 photos. Keep the edits light: straighten, crop, a little light. Never retouch the item itself, change its colour or remove a defect. The result has to look like a good phone photo, not a generated image.
+Leave out blurry shots and near duplicates. Up to 15 photos, as many as KP takes. Keep the edits light: straighten, crop, a little light. Never retouch the item itself, change its colour or remove a defect. The result has to look like a good phone photo, not a generated image.
 
 Run `npm run agent -- render work/<app>/<folder>`, then look at every `final/*.jpg`. Fix `edits.json` and render again if a crop cuts the item or a photo is still too dark.
 
 ### 6. Push
 
-`npm run agent -- push work/<app>/<folder>` replaces the item's listing photos with `final/*.jpg` and then saves `listing.json`. The listing goes last, so an item never shows up as ready with half its photos. A waiting item becomes "Listing ready". Posted and sold items keep their status. To change only the text, add `--no-photos`.
+`npm run agent -- push work/<app>/<folder>` replaces the item's listing photos with `final/*.jpg` and then saves `listing.json`. The listing goes last, so an item never shows up as ready with half its photos. A waiting item becomes "Listing ready". Items that are already on sale, paused, taken down or sold keep their status and their sales history. To change only the text, add `--no-photos`.
 
 ### 7. Report
 

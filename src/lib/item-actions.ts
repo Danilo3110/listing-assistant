@@ -2,18 +2,40 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
+import { after } from 'next/server';
+import { MAX_PHOTOS } from './catalog';
 import { db } from './db';
 import { statusAfterEdit, validateItem, type ItemErrors } from './item';
-import { isStatus } from './items';
 import { validateListing, type ListingErrors, type ListingFormValues } from './listing';
-import { removePhotos } from './photos';
+import { PhotoError, removePhotos, type PhotoErrorCode } from './photos';
 import { requireUser } from './session';
 import { getStorage } from './storage';
+import { inspectUploads, removeStaleUploads, type StagedPhoto } from './uploads';
 
 // Server Actions can be called directly with a POST request, so every one of them checks the
 // session and that the item belongs to the signed-in user.
 
-export type SaveItemResult = { ok: true; id: number } | { ok: false; errors: ItemErrors };
+export type SaveItemResult =
+  | { ok: true; id: number }
+  | { ok: false; errors: ItemErrors }
+  | { ok: false; photoError: PhotoErrorCode };
+
+/** Checks the uploaded photos, or returns why one of them can't be used. */
+async function checkUploads(uploads: unknown, room: number) {
+  if (!Array.isArray(uploads)) return { photos: null, error: 'badKey' as const };
+  if (uploads.length > room) return { photos: null, error: 'tooMany' as const };
+  try {
+    return { photos: await inspectUploads(uploads), error: null };
+  } catch (error) {
+    if (error instanceof PhotoError) return { photos: null, error: error.code };
+    throw error;
+  }
+}
+
+/** Old uploads that were never saved are cleared after the response, so saving stays quick. */
+function cleanUpLater() {
+  after(() => removeStaleUploads().catch((error) => console.error('Upload cleanup failed', error)));
+}
 
 async function ownedItem(id: number) {
   const user = await requireUser();
@@ -30,43 +52,69 @@ async function ownedItem(id: number) {
   return item;
 }
 
-export async function createItem(values: unknown): Promise<SaveItemResult> {
+/** Saves a new item with the photos uploaded while the form was filled in, in that order. */
+export async function createItem(
+  values: unknown,
+  uploads: StagedPhoto[] = [],
+): Promise<SaveItemResult> {
   const user = await requireUser();
   const { data, errors } = validateItem(values);
   if (!data) return { ok: false, errors };
+  if (user.role === 'demo' && uploads.length > 0) return { ok: false, photoError: 'demo' };
+  const { photos, error } = await checkUploads(uploads, MAX_PHOTOS);
+  if (!photos) return { ok: false, photoError: error };
 
-  const item = await db.item.create({ data: { ...data, userId: user.id }, select: { id: true } });
+  const item = await db.item.create({
+    data: {
+      ...data,
+      userId: user.id,
+      photos: {
+        create: photos.map((photo, index) => ({ ...photo, kind: 'ORIGINAL', position: index + 1 })),
+      },
+    },
+    select: { id: true },
+  });
+  cleanUpLater();
   revalidatePath('/items');
   return { ok: true, id: item.id };
 }
 
 /**
- * Saves the fields and the photos the owner kept, in the order they are shown. Photos left out of
- * `keptPhotoIds` are deleted. `newPhotoCount` photos are uploaded right after this call.
+ * Saves the fields and the photos: the ones the owner kept, in the order they are shown, then the
+ * new uploads. Photos left out of `keptPhotoIds` are deleted.
  */
 export async function updateItem(
   id: number,
   values: unknown,
   keptPhotoIds: string[],
-  newPhotoCount: number,
+  uploads: StagedPhoto[] = [],
 ): Promise<SaveItemResult> {
   const item = await ownedItem(id);
   const { data, errors } = validateItem(values);
   if (!data) return { ok: false, errors };
+  if ((await requireUser()).role === 'demo' && uploads.length > 0) {
+    return { ok: false, photoError: 'demo' };
+  }
 
   const { photos: originals, ...current } = await db.item.findUniqueOrThrow({
     where: { id },
     select: {
       name: true,
       brand: true,
+      model: true,
       category: true,
       size: true,
+      fit: true,
       condition: true,
+      color: true,
+      material: true,
       measurements: true,
       customMeasurements: true,
       features: true,
       defects: true,
       notes: true,
+      productLink: true,
+      purchase: true,
       originalPrice: true,
       photos: {
         where: { kind: 'ORIGINAL' },
@@ -76,37 +124,54 @@ export async function updateItem(
   });
   const removed = originals.filter((photo) => !keptPhotoIds.includes(photo.id));
   const kept = keptPhotoIds.filter((photoId) => originals.some((photo) => photo.id === photoId));
+  const { photos: added, error } = await checkUploads(uploads, MAX_PHOTOS - kept.length);
+  if (!added) return { ok: false, photoError: error };
 
   // Saving without real changes keeps a finished listing as it is.
-  const changed = removed.length > 0 || newPhotoCount > 0 || !sameData(current, data);
+  const changed = removed.length > 0 || added.length > 0 || !sameData(current, data);
 
   await removePhotos(removed);
   await db.$transaction([
     ...kept.map((photoId, index) =>
       db.photo.update({ where: { id: photoId }, data: { position: index + 1 } }),
     ),
+    ...added.map((photo, index) =>
+      db.photo.create({
+        data: { ...photo, itemId: id, kind: 'ORIGINAL', position: kept.length + index + 1 },
+      }),
+    ),
     db.item.update({
       where: { id },
       data: { ...data, ...(changed ? statusAfterEdit(item) : {}) },
     }),
   ]);
+  if (added.length > 0) cleanUpLater();
 
   revalidatePath('/items', 'layout');
   return { ok: true, id };
 }
 
-/** The estimate and the lowest price only guide the pricing, so they alone don't count. */
-const PRICING_ONLY = new Set(['priceEstimate', 'minPrice']);
+/**
+ * Fields that don't change the listing's text: the estimate and the lowest price only guide the
+ * pricing, and "fixed price" and "exchange" are ticked in KP's form, not written in the text.
+ */
+const NOT_IN_TEXT = new Set(['priceEstimate', 'minPrice', 'priceFixed', 'exchange']);
 
 function sameData(saved: Record<string, unknown>, next: Record<string, unknown>) {
   return Object.keys(next)
-    .filter((key) => !PRICING_ONLY.has(key))
+    .filter((key) => !NOT_IN_TEXT.has(key))
     .every((key) => JSON.stringify(saved[key]) === JSON.stringify(next[key]));
 }
 
 export async function deleteItem(id: number) {
   await ownedItem(id);
-  // Photos, thumbnails and saved zips all live under the item's folder.
+  // The owner's photos stay where they were uploaded. Listing photos and zips are in the item's
+  // folder.
+  const photos = await db.photo.findMany({
+    where: { itemId: id },
+    select: { id: true, pathname: true, thumbPathname: true },
+  });
+  await removePhotos(photos);
   await getStorage().removeFolder(`items/${id}/`);
   await db.item.delete({ where: { id } });
   revalidatePath('/items', 'layout');
@@ -140,41 +205,4 @@ export async function saveListing(
   ]);
   revalidatePath('/items', 'layout');
   return { ok: true };
-}
-
-export type StatusErrorCode = 'unknown' | 'notWritten' | 'price';
-export type StatusFormState = { error: StatusErrorCode | null };
-
-/** Posted on the classifieds site, sold (with the final price), or a step back. */
-export async function changeStatus(
-  id: number,
-  _previous: StatusFormState,
-  formData: FormData,
-): Promise<StatusFormState> {
-  const item = await ownedItem(id);
-  const status = formData.get('status');
-  if (!isStatus(status)) return { error: 'unknown' };
-  // Back in the queue: a finished listing that isn't posted yet (to be processed again), or an
-  // item marked sold by mistake before it had a listing.
-  const canWait = item.status === 'READY' || (item.status === 'SOLD' && !item.listing);
-  if (status === 'WAITING' && !canWait) return { error: 'unknown' };
-  if ((status === 'READY' || status === 'POSTED') && !item.listing) return { error: 'notWritten' };
-
-  let soldPrice: number | null = null;
-  if (status === 'SOLD') {
-    const text = String(formData.get('soldPrice') ?? '').replace(/[^\d]/g, '');
-    soldPrice = text ? Number(text) : null;
-    if (soldPrice !== null && (soldPrice < 1 || soldPrice > 10_000_000)) return { error: 'price' };
-  }
-
-  await db.item.update({
-    where: { id },
-    data: {
-      status,
-      soldPrice: status === 'SOLD' ? soldPrice : null,
-      soldAt: status === 'SOLD' ? new Date() : null,
-    },
-  });
-  revalidatePath('/items', 'layout');
-  return { error: null };
 }

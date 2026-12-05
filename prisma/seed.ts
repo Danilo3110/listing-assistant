@@ -1,4 +1,5 @@
-// `npm run db:seed`: creates the owner's account from .env. There is no public sign-up.
+// `npm run db:seed`: creates the owner's account from .env. Everyone else joins with an invitation
+// link the owner makes in the app.
 import 'dotenv/config';
 import { randomUUID } from 'node:crypto';
 import { PrismaPg } from '@prisma/adapter-pg';
@@ -17,8 +18,14 @@ async function seedOwner() {
 
   const user = await db.user.upsert({
     where: { email: ADMIN_EMAIL },
-    update: { name: ADMIN_NAME },
-    create: { id: randomUUID(), name: ADMIN_NAME, email: ADMIN_EMAIL, emailVerified: true },
+    update: { name: ADMIN_NAME, role: 'owner' },
+    create: {
+      id: randomUUID(),
+      name: ADMIN_NAME,
+      email: ADMIN_EMAIL,
+      emailVerified: true,
+      role: 'owner',
+    },
   });
 
   // Better Auth keeps the password hash on a "credential" account linked to the user,

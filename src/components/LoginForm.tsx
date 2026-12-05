@@ -4,11 +4,13 @@ import { useActionState } from 'react';
 import { LoaderCircle, LogIn } from 'lucide-react';
 import { useI18n } from '@/i18n/client';
 import { signIn, type SignInState } from '@/lib/auth-actions';
+import DemoButton from './DemoButton';
 import { card, input, label, primaryButton } from './styles';
 
 const INITIAL_STATE: SignInState = { error: null, email: '' };
 
-export default function LoginForm() {
+/** `passwordChanged`: the owner's new-password link was just used. */
+export default function LoginForm({ passwordChanged = false }: { passwordChanged?: boolean }) {
   const [state, formAction, pending] = useActionState(signIn, INITIAL_STATE);
   const { m } = useI18n();
 
@@ -18,6 +20,14 @@ export default function LoginForm() {
         <h1 className="text-[1.6rem]">{m.login.title}</h1>
         <p className="mt-1 text-[0.92rem] text-muted">{m.login.intro}</p>
       </div>
+      {passwordChanged && (
+        <p
+          role="status"
+          className="rounded-xl bg-primary-soft px-4 py-3 text-[0.92rem] font-semibold text-primary"
+        >
+          {m.login.passwordChanged}
+        </p>
+      )}
       <div>
         <label htmlFor="email" className={label}>
           {m.login.email}
@@ -62,5 +72,16 @@ export default function LoginForm() {
         {m.login.submit}
       </button>
     </form>
+  );
+}
+
+/** Under the sign-in form: the demo account for people who want to try the app. */
+export function DemoSignIn() {
+  const { m } = useI18n();
+  return (
+    <div className="grid gap-2 text-center">
+      <DemoButton label={m.login.demo} full />
+      <p className="text-[0.85rem] text-muted">{m.login.demoHint}</p>
+    </div>
   );
 }

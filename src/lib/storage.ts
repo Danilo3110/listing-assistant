@@ -1,5 +1,5 @@
 import { createReadStream } from 'node:fs';
-import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { del, get, head, issueSignedToken, list, presignUrl, put } from '@vercel/blob';
@@ -10,12 +10,15 @@ import { del, get, head, issueSignedToken, list, presignUrl, put } from '@vercel
 // - A local folder (.data/photos) in development, so the app runs without any cloud account.
 
 export type StoredFile = { body: ReadableStream<Uint8Array>; size: number | null };
+export type ListedFile = { pathname: string; uploadedAt: Date };
 
 export interface PhotoStorage {
   save(pathname: string, data: Uint8Array, contentType: string): Promise<void>;
   read(pathname: string): Promise<StoredFile | null>;
   size(pathname: string): Promise<number | null>;
   remove(pathnames: string[]): Promise<void>;
+  /** Every file under a prefix, e.g. all uploads waiting to be saved. */
+  list(prefix: string): Promise<ListedFile[]>;
   /** Deletes everything under a prefix, e.g. all files of an item. */
   removeFolder(prefix: string): Promise<void>;
   /** A link the browser can open directly for a few minutes, or null to stream through the app. */
@@ -51,13 +54,22 @@ const blobStorage: PhotoStorage = {
   async remove(pathnames) {
     if (pathnames.length > 0) await del(pathnames);
   },
-  async removeFolder(prefix) {
+  async list(prefix) {
+    const files: ListedFile[] = [];
     let cursor: string | undefined;
     do {
       const page = await list({ prefix, cursor, limit: 1000 });
-      await this.remove(page.blobs.map((blob) => blob.pathname));
+      for (const blob of page.blobs)
+        files.push({ pathname: blob.pathname, uploadedAt: blob.uploadedAt });
       cursor = page.hasMore ? page.cursor : undefined;
     } while (cursor);
+    return files;
+  },
+  async removeFolder(prefix) {
+    const files = await this.list(prefix);
+    for (let start = 0; start < files.length; start += 1000) {
+      await this.remove(files.slice(start, start + 1000).map((file) => file.pathname));
+    }
   },
   async signedUrl(pathname) {
     const validUntil = Date.now() + SIGNED_URL_MS;
@@ -99,6 +111,20 @@ const localStorage: PhotoStorage = {
   },
   async remove(pathnames) {
     await Promise.all(pathnames.map((pathname) => rm(localPath(pathname), { force: true })));
+  },
+  async list(prefix) {
+    const folder = localPath(prefix);
+    const entries = await readdir(folder, { recursive: true, withFileTypes: true }).catch(() => []);
+    return Promise.all(
+      entries
+        .filter((entry) => entry.isFile())
+        .map(async (entry) => {
+          const file = path.join(entry.parentPath, entry.name);
+          const info = await stat(file);
+          const pathname = path.relative(LOCAL_ROOT, file).split(path.sep).join('/');
+          return { pathname, uploadedAt: info.mtime };
+        }),
+    );
   },
   async removeFolder(prefix) {
     await rm(localPath(prefix), { recursive: true, force: true });

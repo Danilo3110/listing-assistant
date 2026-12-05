@@ -7,14 +7,33 @@ datasource db {
   provider = "postgresql"
 }
 
+/// Kinds of things, in the order the form shows them (see CATEGORIES in src/lib/catalog.ts).
 enum Category {
   JACKET
   VEST
   HOODIE
   SWEATER
-  SKI_PANTS
+  SHIRT
+  TSHIRT
   PANTS
+  JEANS
+  SKI_PANTS
+  SNEAKERS
+  SHOES
+  BOOTS
+  BACKPACK
+  BAG
+  CAP
+  GLOVES
+  BELT
   OTHER
+}
+
+/// How the thing fits compared to the size on its label.
+enum Fit {
+  TRUE_TO_SIZE
+  RUNS_SMALL
+  RUNS_LARGE
 }
 
 enum Condition {
@@ -25,12 +44,35 @@ enum Condition {
 }
 
 /// WAITING: saved, waiting for a listing. READY: the listing is written.
-/// POSTED: the owner put it online. SOLD: done.
+/// POSTED: on sale. PAUSED: the ad is stopped for now. REMOVED: taken down. SOLD: done.
+/// Once an item is on the market, its status follows its events (see src/lib/market.ts).
 enum ItemStatus {
   WAITING
   READY
   POSTED
+  PAUSED
+  REMOVED
   SOLD
+}
+
+/// What happened to an item on the market.
+enum EventType {
+  /// Put on sale for the first time.
+  POSTED
+  /// Back on sale after a pause or removal.
+  RESUMED
+  /// The asking price changed, usually a discount.
+  PRICE
+  PAUSED
+  REMOVED
+  SOLD
+}
+
+enum Platform {
+  KUPUJEMPRODAJEM
+  FACEBOOK
+  INSTAGRAM
+  OTHER
 }
 
 /// ORIGINAL: what the owner uploaded. FINAL: cropped and corrected, in listing order.
@@ -46,19 +88,35 @@ model Item {
   name               String      @default("")
   category           Category
   size               String?
+  fit                Fit?
   condition          Condition?
-  /// Measurements in cm keyed by field (see MEASUREMENTS in src/lib/catalog.ts), e.g. {"chest": 60}.
+  /// Free text, e.g. "teget sa sivim". Mapped to KP's colour choices when it names them.
+  color              String?
+  /// Free text, e.g. "80% pamuk, 20% poliester". Mapped to KP's material choices.
+  material           String?
+  /// Measurements keyed by field (see MEASUREMENT_KEYS in src/lib/catalog.ts), e.g. {"chest": 60}.
+  /// In cm, except a bag's volume in litres.
   measurements       Json        @default("{}")
   /// Extra measurements the owner named, e.g. [{"label": "Hood depth", "cm": 32}].
   customMeasurements Json        @default("[]")
   /// Brand, if the owner knows it. Otherwise it's read from the label photos.
   brand              String?
+  /// Model name or style code from the label, e.g. "Oak Harbor II" or "WM1234".
+  model              String?
+  /// A page of the same product, if the owner has one (an order, the shop's site).
+  productLink        String?
+  /// Where and when it was bought, e.g. "Intersport, zima 2023".
+  purchase           String?
   /// What the owner paid, in RSD. Mentioned in the listing when it helps.
   originalPrice      Int?
   /// The owner's own guess at a price, in RSD. The listing's price is based on similar ads.
   priceEstimate      Int?
   /// The lowest price the owner accepts, in RSD. Private: never written into a listing.
   minPrice           Int?
+  /// KP's "Fiksno": the price isn't open to haggling.
+  priceFixed         Boolean     @default(false)
+  /// KP's "Zamena": the owner would swap it for something.
+  exchange           Boolean     @default(false)
   /// Features ticked in the form, e.g. ["waterproof", "hood"] (see FEATURES in src/lib/catalog.ts).
   features           String[]    @default([])
   /// Flaws worth mentioning. Empty means none.
@@ -73,8 +131,37 @@ model Item {
   updatedAt          DateTime    @updatedAt
   photos             Photo[]
   listing            Listing?
+  events             ItemEvent[]
+  postings           Posting[]
 
   @@index([userId, status, createdAt])
+}
+
+/// One step on the market, with the day the owner gives (today by default). Sales analytics are
+/// computed from these: days on sale without the pauses, price cuts, the final price.
+model ItemEvent {
+  id        Int       @id @default(autoincrement())
+  itemId    Int
+  item      Item      @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  type      EventType
+  date      DateTime  @db.Date
+  /// POSTED: the asking price. PRICE: the new price. SOLD: the final price, if given.
+  price     Int?
+  createdAt DateTime  @default(now())
+
+  @@index([itemId, date])
+}
+
+/// Where an item is advertised, with a link to the ad.
+model Posting {
+  id        Int      @id @default(autoincrement())
+  itemId    Int
+  item      Item     @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  platform  Platform
+  url       String?
+  createdAt DateTime @default(now())
+
+  @@index([itemId])
 }
 
 model Photo {
@@ -131,6 +218,30 @@ model Settings {
   footer     String  @default("")
 }
 
+enum InviteKind {
+  /// A new account.
+  SIGNUP
+  /// A new password for an existing account.
+  RESET
+}
+
+/// A one-time link the owner gives someone. The link carries a random token; only its SHA-256
+/// is stored, so the database alone can't be used to open it.
+model Invite {
+  id          String     @id
+  kind        InviteKind
+  /// RESET: whose password the link sets.
+  userId      String?
+  user        User?      @relation("InviteFor", fields: [userId], references: [id], onDelete: Cascade)
+  createdById String
+  createdBy   User       @relation("InviteBy", fields: [createdById], references: [id], onDelete: Cascade)
+  expiresAt   DateTime
+  usedAt      DateTime?
+  createdAt   DateTime   @default(now())
+
+  @@index([createdById, createdAt])
+}
+
 // Tables used by Better Auth for the sign-in, same shape as `npx auth generate` creates.
 
 model User {
@@ -139,12 +250,19 @@ model User {
   email         String
   emailVerified Boolean   @default(false)
   image         String?
+  /// "owner": invites people, and the AI agent processes their items. "demo": the public demo
+  /// account, without photo uploads and reset every night. Everyone else is "user".
+  role          String    @default("user")
+  /// When the demo account's sample items were last put back (demo account only).
+  demoResetAt   DateTime?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
   sessions      Session[]
   accounts      Account[]
   items         Item[]
   settings      Settings?
+  invitesMade   Invite[]  @relation("InviteBy")
+  invitesFor    Invite[]  @relation("InviteFor")
 
   @@unique([email])
   @@map("user")

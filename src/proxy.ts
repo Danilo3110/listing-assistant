@@ -1,8 +1,8 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { getSessionCookie } from 'better-auth/cookies';
 
-// Pages that need a signed-in owner.
-export const PRIVATE_PATHS = ['/items', '/settings'];
+// Pages that need a signed-in user.
+export const PRIVATE_PATHS = ['/items', '/analytics', '/settings', '/users'];
 
 export function isPrivatePath(pathname: string) {
   return PRIVATE_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
@@ -22,5 +22,5 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/items/:path*', '/settings/:path*', '/login'],
+  matcher: ['/items/:path*', '/analytics/:path*', '/settings/:path*', '/users/:path*', '/login'],
 };

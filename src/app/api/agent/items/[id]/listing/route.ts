@@ -1,7 +1,8 @@
-import { isAgentRequest, listingSchema, unauthorized } from '@/lib/agent';
+import { AGENT_ITEMS, isAgentRequest, listingSchema, unauthorized } from '@/lib/agent';
 import { db } from '@/lib/db';
 
-// Saves the written listing and moves the item to READY. Posted and sold items keep their status.
+// Saves the written listing and moves a waiting item to READY. Items already on the market keep
+// their status.
 export async function PUT(
   request: Request,
   context: RouteContext<'/api/agent/items/[id]/listing'>,
@@ -10,7 +11,10 @@ export async function PUT(
 
   const id = Number((await context.params).id);
   const item = Number.isInteger(id)
-    ? await db.item.findUnique({ where: { id }, select: { id: true, status: true } })
+    ? await db.item.findFirst({
+        where: { id, ...AGENT_ITEMS },
+        select: { id: true, status: true },
+      })
     : null;
   if (!item) return Response.json({ error: 'Not found.' }, { status: 404 });
 

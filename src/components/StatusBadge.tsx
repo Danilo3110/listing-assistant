@@ -8,7 +8,9 @@ const TONES: Record<StatusTone, string> = {
   amber: 'bg-amber-soft text-amber',
   green: 'bg-primary-soft text-primary',
   blue: 'bg-blue-soft text-blue',
+  orange: 'bg-accent-soft text-accent',
   gray: 'bg-sunken text-muted',
+  dark: 'bg-ink text-paper',
 };
 
 export default function StatusBadge({ status }: { status: ItemStatus }) {

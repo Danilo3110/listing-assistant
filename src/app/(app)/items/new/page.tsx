@@ -11,12 +11,16 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function NewItemPage() {
-  const [, { m }] = await Promise.all([requireUser(), getI18n()]);
+  const [user, { m }] = await Promise.all([requireUser(), getI18n()]);
   return (
     <div className="mx-auto max-w-3xl">
       <h1 className="text-[1.7rem]">{m.form.newTitle}</h1>
       <p className="mt-1 mb-5 text-muted">{m.form.newIntro}</p>
-      <ItemForm initialValues={emptyFormValues()} directUpload={usesBlob()} />
+      <ItemForm
+        initialValues={emptyFormValues()}
+        directUpload={usesBlob()}
+        demo={user.role === 'demo'}
+      />
     </div>
   );
 }

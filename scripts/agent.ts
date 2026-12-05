@@ -9,7 +9,7 @@
  *   npm run agent -- push work/12-columbia-jakna [--no-photos]
  *
  * Reads AGENT_BASE_URL and AGENT_TOKEN from .env, or from the file given with --env
- * (for example a .env.production.local that points at the deployed app).
+ * (for example .env.agent, which points at the deployed app).
  */
 import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';

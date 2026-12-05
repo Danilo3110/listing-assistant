@@ -6,10 +6,10 @@ The script talks to the app through `/api/agent/*` with the `AGENT_TOKEN` bearer
 
 ## Setup (once)
 
-| Target           | What to do                                                                                                                                                                               |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Local dev server | `AGENT_TOKEN` and `AGENT_BASE_URL="http://127.0.0.1:5186"` in `.env`. Start the server with `npm run dev`.                                                                               |
-| Deployed app     | Create `.env.production.local` with `AGENT_BASE_URL="https://<app>.vercel.app"` and the same `AGENT_TOKEN` as in the Vercel project. Add `--env .env.production.local` to every command. |
+| Target           | What to do                                                                                                                                                                                                                                                    |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Local dev server | `AGENT_TOKEN` and `AGENT_BASE_URL="http://127.0.0.1:5186"` in `.env`. Start the server with `npm run dev`.                                                                                                                                                    |
+| Deployed app     | Create `.env.agent` (git-ignored, and not loaded by Next.js, so a local production build keeps its own values) with `AGENT_BASE_URL="https://<app>.vercel.app"` and the same `AGENT_TOKEN` as in the Vercel project. Add `--env .env.agent` to every command. |
 
 `.env*` files are git-ignored. Never print the token in the chat.
 

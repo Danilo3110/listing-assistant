@@ -874,7 +874,7 @@ export default function ItemForm({
         </div>
       </Section>
 
-      <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 -mx-1 bg-gradient-to-t from-paper from-70% to-transparent px-1 pt-4 pb-3 md:bottom-0">
+      <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 -mx-1 bg-gradient-to-t from-paper from-70% to-transparent px-1 pt-4 pb-7 lg:bottom-0 lg:pb-3">
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="submit"

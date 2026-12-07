@@ -2,8 +2,6 @@ import { cache } from 'react';
 import { cookies, headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { auth } from './auth';
-import { resetDemoIfDue } from './demo-reset';
-import { requestOrigin } from './origin';
 
 // The real session check; the proxy only looks for the cookie.
 
@@ -20,13 +18,10 @@ async function currentHeaders() {
 /** One session read per render, shared by the layout's menu and the page. */
 const currentSession = cache(async () => auth.api.getSession({ headers: await currentHeaders() }));
 
-/** The signed-in user, or a redirect to /login. Runs the demo's nightly reset before any read. */
+/** The signed-in user, or a redirect to /login. */
 export const requireUser = cache(async () => {
   const session = await currentSession();
   if (!session) redirect('/login');
-  if (session.user.role === 'demo') {
-    await resetDemoIfDue(session.user.id, await requestOrigin());
-  }
   return session.user;
 });
 

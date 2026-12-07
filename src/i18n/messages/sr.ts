@@ -242,7 +242,7 @@ export const sr = {
     demo: 'Probaj demo',
     github: 'Kod na GitHubu',
     private: 'Svako vidi samo svoje stvari. Nalozi se prave samo preko pozivnice.',
-    demoHint: 'Demo je probni nalog sa primerima: probaj sve, a izmene se brišu svake noći.',
+    demoHint: 'Demo je probni nalog sa primerima: probaj sve, a izmene se povremeno brišu.',
     stepsTitle: 'Kako radi',
     step: 'Korak {number}',
     steps: [
@@ -277,7 +277,7 @@ export const sr = {
     password: 'Lozinka',
     submit: 'Prijavi se',
     demo: 'Uđi u demo nalog',
-    demoHint: 'Probni nalog sa primerima: probaj sve, a izmene se brišu svake noći.',
+    demoHint: 'Probni nalog sa primerima: probaj sve, a izmene se povremeno brišu.',
     passwordChanged: 'Lozinka je promenjena. Prijavi se novom lozinkom.',
     errors: {
       missing: 'Upiši email i lozinku.',
@@ -311,8 +311,8 @@ export const sr = {
   demo: {
     bannerTitle: 'Ovo je probni (demo) nalog, samo za isprobavanje.',
     banner:
-      'Slobodno probaj sve: dodaj stvari, piši oglase, beleži prodaju. Svake noći se sve izmene brišu i nalog se vraća na početne primere, a slanje slika je isključeno da bi se štedeo prostor. Ne unosi ništa što želiš da sačuvaš.',
-    full: 'U probnom nalogu možeš da dodaš najviše {max} nove stvari. Obriši neku ili sačekaj noćni reset.',
+      'Slobodno probaj sve: dodaj stvari, piši oglase, beleži prodaju. Ovaj nalog dele svi koji probaju aplikaciju, a povremeno se vraća na početne primere i tada se sve izmene brišu. Slanje slika je isključeno da bi se štedeo prostor. Ne unosi ništa što želiš da sačuvaš.',
+    full: 'U probnom nalogu možeš da dodaš najviše {max} nove stvari. Obriši neku da bi dodao novu.',
     noPhotos:
       'U demo nalogu se slike ne šalju. Stvar možeš da sačuvaš bez njih, a primeri već imaju slike.',
   },
@@ -808,8 +808,9 @@ export const sr = {
     revoke: 'Poništi',
     demoTitle: 'Demo nalog',
     demoText:
-      'Javan nalog sa primerima stvari, za one koji žele da probaju aplikaciju. Može da menja sve osim slika, a primeri se vraćaju svake noći.',
+      'Javan nalog sa primerima stvari, za one koji žele da probaju aplikaciju. Može da menja sve osim slika. Primeri se vraćaju samo kad klikneš dugme ispod.',
     demoLogin: 'Prijava: {email} · lozinka: {password}',
+    demoLast: 'Primeri poslednji put vraćeni: {date}',
     demoCreate: 'Napravi demo nalog',
     demoReset: 'Vrati primere sada',
     demoDone: 'Demo nalog je spreman.',

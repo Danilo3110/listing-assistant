@@ -13,7 +13,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function AdminUsersPage() {
   const user = await requireOwner();
 
-  const [users, pending, { m }] = await Promise.all([
+  const [users, demo, pending, { m }] = await Promise.all([
     db.user.findMany({
       orderBy: { createdAt: 'asc' },
       select: {
@@ -25,6 +25,7 @@ export default async function AdminUsersPage() {
         _count: { select: { items: true } },
       },
     }),
+    db.user.findFirst({ where: { role: 'demo' }, select: { demoResetAt: true } }),
     db.invite.findMany({
       where: { createdById: user.id, usedAt: null, expiresAt: { gt: new Date() } },
       orderBy: { createdAt: 'desc' },
@@ -51,7 +52,8 @@ export default async function AdminUsersPage() {
         demo={{
           email: DEMO_EMAIL,
           password: DEMO_PASSWORD,
-          exists: users.some((row) => row.role === 'demo'),
+          exists: demo !== null,
+          restoredAt: demo?.demoResetAt ?? null,
         }}
       />
     </>

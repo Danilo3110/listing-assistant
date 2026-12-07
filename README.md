@@ -18,7 +18,7 @@ Oglas Studio is a web app for selling second-hand clothes, shoes and bags on [Ku
 | -------- | --------------------------- |
 | Password | `probaj-demo`               |
 
-The demo account is shared by everyone who tries it. It holds eight sample items in every stage, from waiting for a listing to sold, with a few months of sales history behind the analytics. You can change anything: edit the samples, add up to four items of your own, write listings, record sales. Uploading photos is turned off, and the account is put back as it was every night, so nothing you enter there is kept. The interface is in Serbian by default; switch to English in the top corner.
+The demo account is shared by everyone who tries it. It holds eight sample items in every stage, from waiting for a listing to sold, with a few months of sales history behind the analytics. You can change anything: edit the samples, add up to four items of your own, write listings, record sales. Uploading photos is turned off, and from time to time the owner puts the account back to the samples, so nothing you enter there is kept. The interface is in Serbian by default; switch to English in the top corner.
 
 ## Screenshots
 
@@ -110,7 +110,7 @@ The agent only processes the owner's items. Invited users, and the demo, write t
 - Forgotten password: the owner creates a new-password link for that account, valid for 24 hours and usable once. Setting the new password signs the account out everywhere.
 - Every account sees only its own items, photos, listings and analytics.
 - Two-step sign-in for any account except the demo: a code from an authenticator app (Microsoft or Google Authenticator, 1Password …), ten one-time backup codes, and "don't ask again on this device for 30 days".
-- A public demo account, reset every night, that can't store files.
+- A public demo account that can't store files; the owner restores its samples with one button.
 
 ### Everywhere
 
@@ -125,7 +125,7 @@ The agent only processes the owner's items. Invited users, and the demo, write t
 - **No open sign-up.** Better Auth's own endpoints are closed except reading and ending the session: signing in, joining with an invitation and setting a new password go through Server Actions with their own checks. Invitation and new-password tokens are 32 random bytes, and only their SHA-256 is stored, so a database leak doesn't reveal working links. Each link is claimed in one atomic update, so it can't be used twice at the same time.
 - **Password guessing is slowed down.** Five wrong passwords for one account from one address, twenty from one address, or fifty for one account from anywhere stop sign-in for 15 minutes. The failures are counted in the database, because Server Actions call Better Auth directly, past its built-in rate limiter. With two-step sign-in on, ten wrong codes lock the account for 15 minutes.
 - **The agent API** accepts only a bearer token compared in constant time, and only ever sees the owner's items.
-- **The demo account** has a public password, so it can't upload photos, can't create links, can't turn on two-step sign-in, can't reach other accounts, can add at most four items, and its samples are rebuilt every night.
+- **The demo account** has a public password, so it can't upload photos, can't create links, can't turn on two-step sign-in, can't reach other accounts, can add at most four items, and only the owner can restore its samples.
 - **Security headers on every response.** No other site can show the app in a frame, forms can only post back to it, browsers don't guess file types, and links to other sites don't carry the page address. Dependencies pass `npm audit` with no known vulnerabilities.
 - **No secrets in the repository.** The code is public; the data and every key live only in the hosting project's environment variables and a local, git-ignored `.env`.
 
@@ -164,7 +164,7 @@ An item's market life is a list of dated events: posted, price, paused, resumed,
 
 An invitation or new-password link carries a random token; the database keeps only its SHA-256, the kind of link, who made it and when it expires. Joining checks the link, claims it with a single conditional update, creates the account and signs it in.
 
-The demo account is rebuilt on its first visit of a new day: a conditional update on `demoResetAt` makes sure only one request does it, then its items are replaced by the samples, with sales dated relative to today so the analytics always have something to show. The sample photos are drawn by `scripts/demo-images.mjs` and committed in `public/demo/`.
+The owner restores the demo account from Admin → Users. One transaction locks the demo user and replaces its items with the samples, with sales dated relative to that day so the analytics always have something to show. The sample photos are drawn by `scripts/demo-images.mjs` and committed in `public/demo/`.
 
 ### The agent API
 
@@ -273,7 +273,7 @@ src/
     analytics.ts       the numbers on the analytics page
     invites.ts         invitation and new-password tokens
     invite-actions.ts  Server Actions: create links, join, set a new password
-    demo-reset.ts      the demo account's samples and nightly reset
+    demo-reset.ts      the demo account's samples, restored by the owner
     sign-in-limit.ts   wrong-password counting
     two-factor-actions.ts  Server Actions: turn two-step sign-in on and off
     storage-usage.ts   Blob usage against the free plan's limits

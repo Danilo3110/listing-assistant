@@ -18,6 +18,8 @@ type LinkKey = keyof typeof LINKS;
 
 /** Everyone's links; Admin comes in separately, for the owner only (AdminNavLink). */
 const COMMON: LinkKey[] = ['items', 'newItem', 'analytics', 'settings'];
+/** On phones the new item button sits in the middle, two links on each side. */
+const BOTTOM: LinkKey[] = ['items', 'analytics', 'newItem', 'settings'];
 
 function isActive(pathname: string, href: string) {
   if (href === '/items') return pathname === '/items' || /^\/items\/\d+/.test(pathname);
@@ -44,22 +46,38 @@ export function NavItem({ name, place }: { name: LinkKey; place: 'top' | 'bottom
     );
   }
 
-  const isNew = name === 'newItem';
+  const label = 'text-[0.72rem] font-bold text-muted aria-[current=page]:text-primary';
+  if (name === 'newItem') {
+    return (
+      <li className="grid">
+        <Link
+          href={href}
+          aria-current={current}
+          className={`flex flex-col items-center justify-end gap-1 pb-2 ${label}`}
+        >
+          {/* Raised above the bar; the ring in the bar's colour cuts it out of the top border. */}
+          <span className="-mt-6 grid size-14 place-items-center rounded-full bg-primary text-on-primary shadow-soft ring-4 ring-surface transition active:scale-95">
+            <Icon size={26} aria-hidden="true" />
+          </span>
+          {m.nav[name]}
+        </Link>
+      </li>
+    );
+  }
+
+  // Without Admin, Settings takes both right-hand columns, so the middle button stays centred.
   return (
-    <li className="grid flex-1">
+    <li
+      data-admin={name === 'admin' || undefined}
+      className={`grid ${name === 'settings' ? 'col-span-2 group-has-data-admin:col-span-1' : ''}`}
+    >
       <Link
         href={href}
         aria-current={current}
-        className="flex flex-col items-center justify-center gap-0.5 text-[0.72rem] font-bold text-muted aria-[current=page]:text-primary"
+        className={`flex flex-col items-center justify-center gap-0.5 ${label}`}
       >
-        <span
-          className={
-            isNew
-              ? 'grid size-9 place-items-center rounded-full bg-primary text-on-primary'
-              : 'grid size-7 place-items-center'
-          }
-        >
-          <Icon size={isNew ? 20 : 21} aria-hidden="true" />
+        <span className="grid size-7 place-items-center">
+          <Icon size={21} aria-hidden="true" />
         </span>
         {m.nav[name]}
       </Link>
@@ -70,7 +88,7 @@ export function NavItem({ name, place }: { name: LinkKey; place: 'top' | 'bottom
 export function TopNav({ admin }: { admin?: ReactNode }) {
   const { m } = useI18n();
   return (
-    <nav aria-label={m.nav.menu} className="hidden items-center gap-1 md:flex">
+    <nav aria-label={m.nav.menu} className="hidden items-center gap-1 lg:flex">
       {COMMON.map((name) => (
         <NavItem key={name} name={name} place="top" />
       ))}
@@ -84,10 +102,10 @@ export function BottomNav({ admin }: { admin?: ReactNode }) {
   return (
     <nav
       aria-label={m.nav.menu}
-      className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+      className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
     >
-      <ul className="mx-auto flex h-16 max-w-md">
-        {COMMON.map((name) => (
+      <ul className="group mx-auto grid h-16 max-w-md grid-cols-[1fr_1fr_5.5rem_1fr_1fr]">
+        {BOTTOM.map((name) => (
           <NavItem key={name} name={name} place="bottom" />
         ))}
         {admin}

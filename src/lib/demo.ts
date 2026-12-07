@@ -1,4 +1,5 @@
-// Public demo account: the password is published on purpose. No photo uploads; reset nightly.
+// Public demo account: the password is published on purpose. No photo uploads; the owner
+// restores its samples from Admin.
 
 export const DEMO_EMAIL = 'demo@oglas-studio.example';
 export const DEMO_PASSWORD = 'probaj-demo';

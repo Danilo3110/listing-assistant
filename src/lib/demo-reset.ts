@@ -12,7 +12,7 @@ import { getStorage } from './storage';
 import { zipPathnames } from './zips';
 
 // Restores the demo account: sample items in every status, with history dated relative to today
-// so the analytics always have data. Runs on the first visit each day and on the owner's request.
+// so the analytics always have data. Runs only when the owner asks for it in Admin → Users.
 
 type Sample = {
   photo: string;
@@ -339,42 +339,24 @@ function photoRows(sample: Sample) {
   return rows;
 }
 
-/** True when the demo hasn't been reset yet on this Belgrade day. */
-function isDue(lastReset: Date | null, now: Date) {
-  return !lastReset || dayValue(today(lastReset)) !== dayValue(today(now));
-}
-
-/** `ifDue`: skip it when another visit has already reset the demo today. */
-export async function resetDemo(origin: string, now = new Date(), { ifDue = false } = {}) {
+export async function resetDemo(origin: string, now = new Date()) {
   const userId = await demoUser();
   await copySamplePhotos(origin);
 
-  // All or nothing, and one at a time: visitors never see a half-built demo, and the owner's
-  // "reset now" can't run alongside the nightly reset and double the samples.
-  const old = await db.$transaction((tx) => replaceSamples(tx, userId, now, ifDue), {
+  // All or nothing, and one at a time: visitors never see a half-built demo, and a double click
+  // can't double the samples.
+  const old = await db.$transaction((tx) => replaceSamples(tx, userId, now), {
     maxWait: 10_000,
     timeout: 30_000,
   });
   // The demo can't upload, so its only files of its own are zips. Sample photos stay under demo/.
-  if (old) await getStorage().remove(zipPathnames(userId, old));
+  await getStorage().remove(zipPathnames(userId, old));
 }
 
-async function replaceSamples(
-  tx: Prisma.TransactionClient,
-  userId: string,
-  now: Date,
-  ifDue: boolean,
-) {
+async function replaceSamples(tx: Prisma.TransactionClient, userId: string, now: Date) {
   const day = today(now);
   const daysAgo = (days: number) => new Date(day.getTime() - days * DAY_MS);
   await tx.$queryRaw`SELECT id FROM "user" WHERE id = ${userId} FOR UPDATE`;
-  if (ifDue) {
-    const { demoResetAt } = await tx.user.findUniqueOrThrow({
-      where: { id: userId },
-      select: { demoResetAt: true },
-    });
-    if (!isDue(demoResetAt, now)) return null;
-  }
   const old = await tx.item.findMany({
     where: { userId },
     select: {
@@ -460,18 +442,4 @@ async function replaceSamples(
   });
   await tx.user.update({ where: { id: userId }, data: { name: DEMO_NAME, demoResetAt: now } });
   return old;
-}
-
-/**
- * Resets on the first visit of a new Belgrade day. A visit that comes while another one resets
- * waits for the lock, then finds the demo already reset and reads the new samples. A failed reset
- * rolls back, so the next visit tries again.
- */
-export async function resetDemoIfDue(userId: string, origin: string, now = new Date()) {
-  const user = await db.user.findUnique({
-    where: { id: userId },
-    select: { role: true, demoResetAt: true },
-  });
-  if (user?.role !== 'demo' || !isDue(user.demoResetAt, now)) return;
-  await resetDemo(origin, now, { ifDue: true });
 }

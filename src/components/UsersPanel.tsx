@@ -30,7 +30,7 @@ export type PendingLink = {
 type Props = {
   users: UserRow[];
   pending: PendingLink[];
-  demo: { email: string; password: string; exists: boolean };
+  demo: { email: string; password: string; exists: boolean; restoredAt: Date | null };
 };
 
 type Shown = { url: string; kind: 'SIGNUP' | 'RESET'; name?: string };
@@ -42,7 +42,7 @@ const roleKey = (role: string): RoleKey =>
 
 /** Owner's user management: invitations, new-password links and the demo account. */
 export default function UsersPanel({ users, pending, demo }: Props) {
-  const { m, format, plural, date } = useI18n();
+  const { m, format, plural, date, dateTime } = useI18n();
   const text = m.users;
   const [shown, setShown] = useState<Shown | null>(null);
   /** Which section shows the error of the last action. */
@@ -207,6 +207,11 @@ export default function UsersPanel({ users, pending, demo }: Props) {
         {demo.exists && (
           <p className="rounded-xl bg-paper px-4 py-3 text-[0.92rem] font-semibold">
             {format(text.demoLogin, { email: demo.email, password: demo.password })}
+          </p>
+        )}
+        {demo.restoredAt && (
+          <p className="text-[0.9rem] text-muted">
+            {format(text.demoLast, { date: dateTime(demo.restoredAt) })}
           </p>
         )}
         <div className="flex flex-wrap items-center gap-3">

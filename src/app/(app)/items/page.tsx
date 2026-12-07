@@ -60,7 +60,7 @@ export default async function ItemsPage({ searchParams }: PageProps<'/items'>) {
           <h1 className="text-[1.7rem]">{m.items.title}</h1>
           <p className="mt-1 text-muted">{stats.total === 0 ? m.items.none : summary}</p>
         </div>
-        <Link href="/items/new" className={`${primaryButton} max-md:hidden`}>
+        <Link href="/items/new" className={`${primaryButton} max-lg:hidden`}>
           <Plus size={18} aria-hidden="true" />
           {m.nav.newItem}
         </Link>

@@ -246,7 +246,7 @@ export const en: Messages = {
     github: 'Code on GitHub',
     private: 'Everyone sees only their own items. Accounts are created by invitation only.',
     demoHint:
-      'The demo is a practice account with samples: try anything, changes are cleared every night.',
+      'The demo is a practice account with samples: try anything, changes are cleared from time to time.',
     stepsTitle: 'How it works',
     step: 'Step {number}',
     steps: [
@@ -281,7 +281,8 @@ export const en: Messages = {
     password: 'Password',
     submit: 'Sign in',
     demo: 'Open the demo account',
-    demoHint: 'A practice account with samples: try anything, changes are cleared every night.',
+    demoHint:
+      'A practice account with samples: try anything, changes are cleared from time to time.',
     passwordChanged: 'Your password was changed. Sign in with the new one.',
     errors: {
       missing: 'Enter your email and password.',
@@ -315,8 +316,8 @@ export const en: Messages = {
   demo: {
     bannerTitle: 'This is a practice (demo) account, just for trying things out.',
     banner:
-      'Go ahead and try everything: add items, write listings, record sales. Every night all changes are cleared and the account goes back to the samples, and photo uploads are off to save space. Don’t enter anything you want to keep.',
-    full: 'The demo account can add at most {max} new items. Delete one or wait for the nightly reset.',
+      'Go ahead and try everything: add items, write listings, record sales. Everyone who tries the app shares this account, and from time to time it goes back to the samples, clearing all changes. Photo uploads are off to save space. Don’t enter anything you want to keep.',
+    full: 'The demo account can add at most {max} new items. Delete one to add another.',
     noPhotos:
       'The demo account doesn’t upload photos. You can save the item without them, and the samples already have photos.',
   },
@@ -804,8 +805,9 @@ export const en: Messages = {
     revoke: 'Cancel',
     demoTitle: 'Demo account',
     demoText:
-      'A public account with sample items, for people who want to try the app. It can change everything except photos, and the samples come back every night.',
+      'A public account with sample items, for people who want to try the app. It can change everything except photos. The samples come back only when you press the button below.',
     demoLogin: 'Sign in: {email} · password: {password}',
+    demoLast: 'Samples last restored: {date}',
     demoCreate: 'Create the demo account',
     demoReset: 'Restore the samples now',
     demoDone: 'The demo account is ready.',

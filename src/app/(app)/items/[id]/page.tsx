@@ -132,6 +132,7 @@ export default async function ItemPage({ params }: PageProps<'/items/[id]'>) {
     { label: m.listing.kp.material, value: kpMaterial },
     { label: m.listing.kp.fixed, value: item.priceFixed && m.common.yes },
     { label: m.listing.kp.exchange, value: item.exchange && m.common.yes },
+    { label: m.listing.kp.location, value: settings.city },
     { label: m.listing.kp.delivery, value: delivery },
   ].filter((field) => field.value);
   const command = <strong>{m.items.command}</strong>;
@@ -212,6 +213,7 @@ export default async function ItemPage({ params }: PageProps<'/items/[id]'>) {
             price: item.priceEstimate ? String(item.priceEstimate) : '',
             kpCategory: kpCategory ?? '',
           }}
+          footer={settings.footer}
         />
 
         {listing && kpFields.length > 0 && (

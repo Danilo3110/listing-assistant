@@ -32,10 +32,12 @@ type Props = {
   listing: ListingView | null;
   /** Used when the owner starts a listing from scratch. */
   draft: ListingFormValues;
+  /** The owner's text for every listing, kept out of the description. */
+  footer: string;
 };
 
 /** The listing ready to copy, and its edit form; without one, the owner can write it here. */
-export default function ListingText({ itemId, listing, draft }: Props) {
+export default function ListingText({ itemId, listing, draft, footer }: Props) {
   const { m, format, plural, price } = useI18n();
   const router = useRouter();
   const [editing, setEditing] = useState(false);
@@ -160,6 +162,16 @@ export default function ListingText({ itemId, listing, draft }: Props) {
             {m.listing.editText}
           </button>
         </Block>
+
+        {footer && (
+          <Block
+            title={m.listing.footer}
+            action={<CopyButton text={footer} label={m.listing.copyFooter} />}
+          >
+            <p className="whitespace-pre-line">{footer}</p>
+            <p className="mt-2 text-[0.82rem] text-muted">{m.listing.footerHint}</p>
+          </Block>
+        )}
       </>
     );
   }

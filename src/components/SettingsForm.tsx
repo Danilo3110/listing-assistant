@@ -111,6 +111,7 @@ export default function SettingsForm({ values }: { values: SettingsValues }) {
         <h3 id="footer-title" className="text-lg">
           {text.footer}
         </h3>
+        <p className={hint}>{text.footerHint}</p>
         <textarea
           id="footer"
           name="footer"

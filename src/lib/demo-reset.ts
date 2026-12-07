@@ -41,7 +41,8 @@ type Sample = {
   finals?: boolean;
 };
 
-const FOOTER = 'Pogledajte i ostale moje oglase, za više komada dajem popust.';
+const FOOTER =
+  'Preuzimanje kod Vukovog spomenika ili slanje Post Expressom.\nPogledajte i ostale moje oglase, za više komada dajem popust.';
 
 const SAMPLES: Sample[] = [
   {
@@ -63,7 +64,7 @@ const SAMPLES: Sample[] = [
     listing: {
       title: 'Muška zimska jakna, vodootporna, kapuljača, vel. L',
       description:
-        'Muška zimska jakna, teget, veličina L. Vodootporna, sa kapuljačom koja se skida.\n\nNošena jednu zimu, bez oštećenja i fleka.\n\nMere: pazuh–pazuh 61 cm, ramena 49 cm, dužina 76 cm, rukav 66 cm. Odgovara za 178–185 cm.\n\nLično preuzimanje u Beogradu ili slanje brzom poštom.',
+        'Muška zimska jakna, teget, veličina L. Vodootporna, sa kapuljačom koja se skida.\n\nNošena jednu zimu, bez oštećenja i fleka.\n\nMere: pazuh–pazuh 61 cm, ramena 49 cm, dužina 76 cm, rukav 66 cm. Odgovara za 178–185 cm.',
       price: 8500,
       priceNote: 'Slične jakne su na KP-u od 6.000 do 10.000 din.',
     },
@@ -91,7 +92,7 @@ const SAMPLES: Sample[] = [
     listing: {
       title: 'Kožne patike, broj 43, nošene dvaput, sa kutijom',
       description:
-        'Kožne patike, broj 43 (gazište 27,5 cm). Nošene dvaput, kao nove.\n\nUz patike ide originalna kutija.\n\nLično preuzimanje u Beogradu ili slanje brzom poštom.',
+        'Kožne patike, broj 43 (gazište 27,5 cm). Nošene dvaput, kao nove.\n\nUz patike ide originalna kutija.',
       price: 6000,
       priceNote: 'Slične patike su od 5.000 do 7.500 din.',
     },
@@ -117,7 +118,7 @@ const SAMPLES: Sample[] = [
     listing: {
       title: 'Ski pantalone sa membranom, vel. L, crvene',
       description:
-        'Ski pantalone, veličina L, sa membranom i ventilacijom. Imaju gamašne protiv snega.\n\nMere: struk 44 cm, dužina 104 cm, unutrašnja dužina 80 cm.\n\nLično preuzimanje ili slanje.',
+        'Ski pantalone, veličina L, sa membranom i ventilacijom. Imaju gamašne protiv snega.\n\nMere: struk 44 cm, dužina 104 cm, unutrašnja dužina 80 cm.',
       price: 6500,
       priceNote: 'Polovne ski pantalone su od 4.000 do 8.000 din.',
     },
@@ -143,7 +144,7 @@ const SAMPLES: Sample[] = [
     listing: {
       title: 'Duboke cipele od nubuka, vodootporne, br. 42',
       description:
-        'Duboke cipele od nubuka, broj 42 (gazište 27 cm), vodootporne. Nošene jednu sezonu, đon u odličnom stanju.\n\nLično preuzimanje ili slanje.',
+        'Duboke cipele od nubuka, broj 42 (gazište 27 cm), vodootporne. Nošene jednu sezonu, đon u odličnom stanju.',
       price: 9500,
       priceNote: 'Slične cipele su od 7.000 do 11.000 din.',
     },
@@ -170,7 +171,7 @@ const SAMPLES: Sample[] = [
     listing: {
       title: 'Ranac 13 l sa džepom za laptop, zeleni',
       description:
-        'Ranac od 13 litara, zeleni, sa džepom za laptop i reflektujućim detaljima.\n\nMere: visina 46 cm, širina 26 cm, dubina 19 cm.\n\nLično preuzimanje ili slanje.',
+        'Ranac od 13 litara, zeleni, sa džepom za laptop i reflektujućim detaljima.\n\nMere: visina 46 cm, širina 26 cm, dubina 19 cm.',
       price: 4500,
       priceNote: 'Slični rančevi su od 3.500 do 5.500 din.',
     },
@@ -219,7 +220,7 @@ const SAMPLES: Sample[] = [
     listing: {
       title: 'Muške farmerke, ravan kroj, 32/32, plave',
       description:
-        'Muške farmerke ravnog kroja, veličina 32/32, plave.\n\nMere: struk 41 cm, dužina 106 cm, unutrašnja dužina 81 cm.\n\nLično preuzimanje ili slanje.',
+        'Muške farmerke ravnog kroja, veličina 32/32, plave.\n\nMere: struk 41 cm, dužina 106 cm, unutrašnja dužina 81 cm.',
       price: 2500,
       priceNote: 'Slične farmerke su od 1.500 do 3.000 din.',
     },

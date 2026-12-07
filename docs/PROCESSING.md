@@ -68,7 +68,7 @@ What to check in `item.json`:
 | `prices.lowestAccepted`               | **Private.** Never suggest less, and never mention it in the listing or the price note.                               |
 | `listing`                             | The current listing, if any. See "Owner's text" below.                                                                |
 | `listingOutdated`                     | The item changed after the listing was written: update the listing to match.                                          |
-| `settings`                            | City, pickup and shipping, who the clothes fit (`fitHeight`, `fitWeight`, `build`) and a `footer` for every listing.  |
+| `settings`                            | City, pickup and shipping, who the clothes fit (`fitHeight`, `fitWeight`, `build`) and the owner's `footer`.          |
 | `status`                              | Usually `WAITING`. An item already on sale (`POSTED`, `PAUSED` …) keeps its status and its sales history when pushed. |
 
 ### 2. Find the product
@@ -109,16 +109,13 @@ Pazuh – pazuh 62 cm · Ramena 50 cm · Dužina 76 cm · Rukav 66 cm
 Odgovara za visinu oko 178–184 cm i 80–90 kg, širih ramena.
 
 Mana: sitna fleka na levom rukavu, vidi se na poslednjoj slici.
-
-Lično preuzimanje na Novom Beogradu ili slanje kurirskom službom.
-<settings.footer>
 ```
 
 - Every fact comes from the labels, the owner's fields or a product page you're sure about. Leave out what you don't know.
 - Measurements exactly as entered, with their labels and units. "Odgovara za" comes from the item's measurements and `settings` (height, weight, build). For shoes, say the insole length and whether they run small or large (`fitLabel`); for bags, the volume and size.
 - Colour and material in plain words, from the label when there is one.
 - Defects are always mentioned.
-- Delivery from `settings` (city, pickup, shipping). End with `settings.footer` if it isn't empty.
+- No delivery and no `settings.footer`: KP shows the location and delivery in their own fields, and the app shows the footer under the description, with its own copy button. The description is only about the item.
 - No capital-letter shouting, no keyword lists, no emoji, no phone number.
 
 **`kpCategory`**: keep the one from `item.json` unless another KP category clearly fits better (e.g. a ski jacket under "Sport i razonoda › Ski oprema").
@@ -140,7 +137,7 @@ Lično preuzimanje na Novom Beogradu ili slanje kurirskom službom.
 
 #### Owner's text
 
-When `listing.ownerEdited` is `true`, the owner wrote or edited the listing in the app. Keep their wording and their price. Only fix clear mistakes, add facts that are missing (measurements, defects, delivery) and fill in the research fields. If they asked in the chat for a rewrite, do that instead.
+When `listing.ownerEdited` is `true`, the owner wrote or edited the listing in the app. Keep their wording and their price. Only fix clear mistakes, add facts that are missing (measurements, defects) and fill in the research fields. If they asked in the chat for a rewrite, do that instead.
 
 ### 5. Edit the photos
 

@@ -7,11 +7,15 @@ import './globals.css';
 
 export async function generateMetadata(): Promise<Metadata> {
   const { m } = await getI18n();
+  const title = `${SITE_NAME} – ${m.meta.title}`;
   return {
     metadataBase: new URL(SITE_URL),
-    title: { default: `${SITE_NAME} – ${m.meta.title}`, template: `%s · ${SITE_NAME}` },
+    title: { default: title, template: `%s · ${SITE_NAME}` },
     description: m.meta.description,
     applicationName: SITE_NAME,
+    // The image is opengraph-image.tsx in this folder.
+    openGraph: { type: 'website', siteName: SITE_NAME, title, description: m.meta.description },
+    twitter: { card: 'summary_large_image' },
     // Icons and the manifest come from Next.js file conventions in this folder.
     appleWebApp: { capable: true, title: SITE_NAME, statusBarStyle: 'default' },
   };

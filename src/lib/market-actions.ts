@@ -129,11 +129,11 @@ export async function undoLastEvent(itemId: number): Promise<MarketResult> {
 
 /** Sends a READY listing back to the agent's queue. */
 export async function reprocess(itemId: number): Promise<MarketResult> {
-  const item = await marketItem(itemId);
-  if (item.status !== 'READY') return { ok: false, error: 'unknown' };
-  await db.item.update({ where: { id: itemId }, data: { status: 'WAITING' } });
-  refresh();
-  return { ok: true };
+  return withLockedItem(itemId, async (tx, item) => {
+    if (item.status !== 'READY') return { ok: false, error: 'unknown' };
+    await tx.item.update({ where: { id: itemId }, data: { status: 'WAITING' } });
+    return { ok: true };
+  });
 }
 
 /** Adds a posting, or updates the URL of posting `id`. */

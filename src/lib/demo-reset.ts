@@ -339,24 +339,42 @@ function photoRows(sample: Sample) {
   return rows;
 }
 
-export async function resetDemo(origin: string, now = new Date()) {
+/** True when the demo hasn't been reset yet on this Belgrade day. */
+function isDue(lastReset: Date | null, now: Date) {
+  return !lastReset || dayValue(today(lastReset)) !== dayValue(today(now));
+}
+
+/** `ifDue`: skip it when another visit has already reset the demo today. */
+export async function resetDemo(origin: string, now = new Date(), { ifDue = false } = {}) {
   const userId = await demoUser();
   await copySamplePhotos(origin);
 
   // All or nothing, and one at a time: visitors never see a half-built demo, and the owner's
   // "reset now" can't run alongside the nightly reset and double the samples.
-  const old = await db.$transaction((tx) => replaceSamples(tx, userId, now), {
+  const old = await db.$transaction((tx) => replaceSamples(tx, userId, now, ifDue), {
     maxWait: 10_000,
     timeout: 30_000,
   });
   // The demo can't upload, so its only files of its own are zips. Sample photos stay under demo/.
-  await getStorage().remove(zipPathnames(userId, old));
+  if (old) await getStorage().remove(zipPathnames(userId, old));
 }
 
-async function replaceSamples(tx: Prisma.TransactionClient, userId: string, now: Date) {
+async function replaceSamples(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  now: Date,
+  ifDue: boolean,
+) {
   const day = today(now);
   const daysAgo = (days: number) => new Date(day.getTime() - days * DAY_MS);
   await tx.$queryRaw`SELECT id FROM "user" WHERE id = ${userId} FOR UPDATE`;
+  if (ifDue) {
+    const { demoResetAt } = await tx.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { demoResetAt: true },
+    });
+    if (!isDue(demoResetAt, now)) return null;
+  }
   const old = await tx.item.findMany({
     where: { userId },
     select: {
@@ -377,6 +395,16 @@ async function replaceSamples(tx: Prisma.TransactionClient, userId: string, now:
       price: price ?? null,
     }));
     const before = sample.listing ? 'READY' : 'WAITING';
+    // Otherwise "listing written" and "last changed" would show the time of this reset: the
+    // listing comes two hours after the item, the last change with its latest market step.
+    const added = new Date(`${dayValue(daysAgo(sample.added))}T09:30:00Z`);
+    const written = new Date(added.getTime() + 2 * 60 * 60 * 1000);
+    const lastStep = events.at(-1)?.date;
+    const changed = lastStep
+      ? new Date(`${dayValue(lastStep)}T16:00:00Z`)
+      : sample.listing
+        ? written
+        : added;
     await tx.item.create({
       data: {
         userId,
@@ -397,13 +425,16 @@ async function replaceSamples(tx: Prisma.TransactionClient, userId: string, now:
         exchange: sample.exchange ?? false,
         status: statusFromEvents(events, before),
         ...soldFields(events),
-        createdAt: new Date(`${dayValue(daysAgo(sample.added))}T09:30:00Z`),
+        createdAt: added,
+        updatedAt: changed,
         photos: { create: photoRows(sample) },
         listing: sample.listing
           ? {
               create: {
                 ...sample.listing,
                 kpCategory: CATEGORIES[sample.category].kpCategory,
+                createdAt: written,
+                updatedAt: written,
               },
             }
           : undefined,
@@ -432,24 +463,15 @@ async function replaceSamples(tx: Prisma.TransactionClient, userId: string, now:
 }
 
 /**
- * Resets on the first visit of a new Belgrade day. The conditional update lets only one of two
- * concurrent visits run it.
+ * Resets on the first visit of a new Belgrade day. A visit that comes while another one resets
+ * waits for the lock, then finds the demo already reset and reads the new samples. A failed reset
+ * rolls back, so the next visit tries again.
  */
 export async function resetDemoIfDue(userId: string, origin: string, now = new Date()) {
-  const user = await db.user.findUnique({ where: { id: userId }, select: { demoResetAt: true } });
-  if (!user) return;
-  const last = user.demoResetAt;
-  if (last && dayValue(today(last)) === dayValue(today(now))) return;
-  const { count } = await db.user.updateMany({
-    where: { id: userId, role: 'demo', demoResetAt: last },
-    data: { demoResetAt: now },
+  const user = await db.user.findUnique({
+    where: { id: userId },
+    select: { role: true, demoResetAt: true },
   });
-  if (count === 0) return;
-  try {
-    await resetDemo(origin, now);
-  } catch (error) {
-    // Unclaim the day, so the next visit tries again.
-    await db.user.update({ where: { id: userId }, data: { demoResetAt: last } });
-    throw error;
-  }
+  if (user?.role !== 'demo' || !isDue(user.demoResetAt, now)) return;
+  await resetDemo(origin, now, { ifDue: true });
 }

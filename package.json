@@ -2,6 +2,7 @@
   "name": "listing-assistant",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "Turns photos, measurements and a few notes into ready-to-post classified ads for used clothes (Next.js, TypeScript, Tailwind, Prisma).",
   "engines": {
     "node": ">=24.0.0"
@@ -53,5 +54,13 @@
     "typescript": "5.9.3",
     "vite": "8.4.1",
     "vitest": "5.1.2"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "effect": "3.22.6"
+    },
+    "@vercel/cli-config": {
+      "zod": "$zod"
+    }
   }
 }

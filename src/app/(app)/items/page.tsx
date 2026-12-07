@@ -119,6 +119,7 @@ export default async function ItemsPage({ searchParams }: PageProps<'/items'>) {
             const shownPrice = sold ? item.soldPrice : currentPrice(item.events, listingPrice);
             const first = firstPrice(item.events, listingPrice);
             const discounted = !sold && first !== null && shownPrice !== null && shownPrice < first;
+            const cut = discounted ? Math.round((1 - shownPrice / first) * 100) : 0;
             const days = sold ? null : daysOnSale(item.events, day);
             const since = statusSince(item.events);
             const sinceText =
@@ -148,6 +149,14 @@ export default async function ItemsPage({ searchParams }: PageProps<'/items'>) {
                       status={item.status}
                       className="absolute top-2.5 left-2.5 shadow-sm ring-1 ring-black/5"
                     />
+                    {cut > 0 && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute bottom-2.5 left-2.5 rounded-full bg-accent-soft px-2 py-0.5 text-[0.75rem] font-bold text-accent shadow-sm ring-1 ring-black/5"
+                      >
+                        −{cut}%
+                      </span>
+                    )}
                     {item.photoCount > 0 && (
                       <span className="absolute right-2.5 bottom-2.5 inline-flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-[0.75rem] font-bold text-white backdrop-blur-sm">
                         <Camera size={13} aria-hidden="true" />
@@ -186,19 +195,13 @@ export default async function ItemsPage({ searchParams }: PageProps<'/items'>) {
                                 <span className="sr-only">
                                   {format(m.items.wasPrice, { amount: price(first) })}
                                 </span>
-                                {/* A narrow card has no room for both prices: it shows the cut. */}
+                                {/* A narrow card has room for one price; the cut is on the photo. */}
                                 <s
                                   aria-hidden="true"
                                   className="text-[0.8rem] leading-none text-muted @max-[10rem]:hidden"
                                 >
                                   {price(first)}
                                 </s>
-                                <span
-                                  aria-hidden="true"
-                                  className="rounded-full bg-accent-soft px-1.5 text-[0.75rem] leading-5 font-bold text-accent @min-[10rem]:hidden"
-                                >
-                                  −{Math.round((1 - shownPrice / first) * 100)}%
-                                </span>
                               </>
                             )}
                           </>

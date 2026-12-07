@@ -5,10 +5,11 @@ import { DEMO_SAMPLE_COUNT } from './demo-reset';
 import { emptyFormValues } from './item';
 import { db } from './db';
 import { removePhotos } from './photos';
+import { requireUser } from './session';
 import { savedFrom } from './uploads';
 
 // The real database isn't needed: the tests check what each action decides to save.
-// $transaction gets the list of queries, so each mocked query returns a description of itself.
+// Transactions run on the same mocks, so each mocked query returns a description of itself.
 vi.mock('./db', () => ({
   db: {
     $transaction: vi.fn(),
@@ -48,6 +49,8 @@ vi.mock('next/server', () => ({ after: vi.fn() }));
 vi.mock('next/navigation', () => ({ redirect: vi.fn() }));
 
 const findFirst = vi.mocked(db.item.findFirst);
+/** The row lock: interactive transactions get the mocked client plus this. */
+const queryRaw = vi.fn();
 const findUniqueOrThrow = vi.mocked(db.item.findUniqueOrThrow);
 const itemUpdate = vi.mocked(db.item.update);
 const upsert = vi.mocked(db.listing.upsert);
@@ -69,6 +72,12 @@ function owned({ status, listing = false, outdated = false }: Owned) {
   } as never);
 }
 
+function expectSessionBeforeTransaction() {
+  const [transaction] = vi.mocked(db.$transaction).mock.invocationCallOrder;
+  expect(transaction).toBeDefined();
+  expect(Math.max(...vi.mocked(requireUser).mock.invocationCallOrder)).toBeLessThan(transaction);
+}
+
 const upload = (id: string) => ({
   full: `uploads/${id.repeat(32)}-full.jpg`,
   thumb: `uploads/${id.repeat(32)}-thumb.jpg`,
@@ -77,7 +86,7 @@ const upload = (id: string) => ({
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(db.$transaction).mockImplementation((async (run: unknown) =>
-    typeof run === 'function' ? run({ ...db, $queryRaw: vi.fn() }) : run) as never);
+    typeof run === 'function' ? run({ ...db, $queryRaw: queryRaw }) : run) as never);
   itemUpdate.mockImplementation(((args: unknown) => ({ query: 'item.update', args })) as never);
   upsert.mockImplementation(((args: unknown) => ({ query: 'listing.upsert', args })) as never);
   photoUpdate.mockImplementation(((args: unknown) => ({ query: 'photo.update', args })) as never);
@@ -119,6 +128,37 @@ describe('saveListing', () => {
     expect(itemUpdate).toHaveBeenCalledWith(
       expect.objectContaining({ data: { status: 'POSTED', listingOutdated: false } }),
     );
+  });
+
+  it('builds on the status read under the lock, not the one from before', async () => {
+    // Ready when the page opened, posted from another tab before this save got the lock.
+    findFirst
+      .mockResolvedValueOnce({
+        id: 1,
+        status: 'READY',
+        listingOutdated: false,
+        listing: null,
+      } as never)
+      .mockResolvedValueOnce({
+        id: 1,
+        status: 'POSTED',
+        listingOutdated: false,
+        listing: null,
+      } as never);
+    await saveListing(1, values);
+    expect(queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+      findFirst.mock.invocationCallOrder[1],
+    );
+    expect(itemUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { status: 'POSTED', listingOutdated: false } }),
+    );
+  });
+
+  it('reads the session before the transaction, not while it holds the lock', async () => {
+    // A query outside the transaction would wait there for a second connection.
+    owned({ status: 'READY', listing: true });
+    await saveListing(1, values);
+    expectSessionBeforeTransaction();
   });
 
   it('returns the errors and saves nothing when the text is incomplete', async () => {
@@ -183,6 +223,7 @@ describe('updateItem', () => {
       status: 'WAITING',
       listingOutdated: true,
     });
+    expectSessionBeforeTransaction();
   });
 
   it('deletes the photos the owner removed and counts new ones as a change', async () => {

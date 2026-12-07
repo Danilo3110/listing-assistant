@@ -20,6 +20,20 @@ Oglas Studio is a web app for selling second-hand clothes, shoes and bags on [Ku
 
 The demo account is shared by everyone who tries it. It holds eight sample items in every stage, from waiting for a listing to sold, with a few months of sales history behind the analytics. You can change anything: edit the samples, add up to four items of your own, write listings, record sales. Uploading photos is turned off, and the account is put back as it was every night, so nothing you enter there is kept. The interface is in Serbian by default; switch to English in the top corner.
 
+## Screenshots
+
+The demo account in English. Listings stay in Serbian: they're written for KP's buyers.
+
+![The items list on a desktop: every item with its status, photo count and price](docs/screenshots/items.webp)
+
+<p>
+  <img src="docs/screenshots/item-mobile.webp" width="32%" alt="An item on a phone: the photos in posting order and the listing, ready to copy">
+  <img src="docs/screenshots/sales-mobile.webp" width="32%" alt="The sale panel in the dark theme: dates, the current price and the next steps">
+  <img src="docs/screenshots/new-mobile.webp" width="32%" alt="The new item form on a phone">
+</p>
+
+![Analytics in the dark theme: earnings by month and the main numbers](docs/screenshots/analytics.webp)
+
 ## How it works
 
 ```
@@ -112,6 +126,7 @@ The agent only processes the owner's items. Invited users, and the demo, write t
 - **Password guessing is slowed down.** Five wrong passwords for one account from one address, twenty from one address, or fifty for one account from anywhere stop sign-in for 15 minutes. The failures are counted in the database, because Server Actions call Better Auth directly, past its built-in rate limiter. With two-step sign-in on, ten wrong codes lock the account for 15 minutes.
 - **The agent API** accepts only a bearer token compared in constant time, and only ever sees the owner's items.
 - **The demo account** has a public password, so it can't upload photos, can't create links, can't turn on two-step sign-in, can't reach other accounts, can add at most four items, and its samples are rebuilt every night.
+- **Security headers on every response.** No other site can show the app in a frame, forms can only post back to it, browsers don't guess file types, and links to other sites don't carry the page address. Dependencies pass `npm audit` with no known vulnerabilities.
 - **No secrets in the repository.** The code is public; the data and every key live only in the hosting project's environment variables and a local, git-ignored `.env`.
 
 ## Tech stack
@@ -214,6 +229,7 @@ To try the demo locally, sign in as the owner, open **Admin → Users** ("Korisn
 ```
 .github/workflows/     CI: lint, type check, tests and build on every push
 docs/PROCESSING.md     how the AI agent processes items
+docs/screenshots/      the pictures in this README
 prisma/
   schema.prisma        items, photos, listings, sales events, postings, invitations, settings
                        and the Better Auth tables
@@ -229,6 +245,8 @@ src/
   app/
     page.tsx           landing page
     manifest.ts        web app manifest; icon.svg, favicon.ico and apple-icon.png sit next to it
+    opengraph-image.tsx  the picture shared links show, drawn from the logo
+    robots.ts, sitemap.ts  only the landing and sign-in pages are for search engines
     login/             sign-in with the demo button, and the two-step code page
     join/, reset/      joining with an invitation, setting a new password
     (app)/             signed-in area: items list, item details with the sales panel, new and
@@ -276,4 +294,4 @@ Tests cover validation, the sales rules and analytics, the sign-in limit, storag
 
 ## License
 
-No license has been specified. © 2026 Danilo Lukić, all rights reserved.
+[MIT](LICENSE) © 2026 Danilo Lukić

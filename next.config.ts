@@ -11,8 +11,26 @@ const lanHosts = Object.values(networkInterfaces())
   )
   .map((address) => address.address);
 
+// Sent with every response. No script rules in the CSP: Next.js inlines its own scripts, and the
+// app renders no user HTML. These close the rest: framing (clickjacking), MIME sniffing, leaked
+// paths in the Referer, plugins, and forms posting elsewhere.
+const securityHeaders = [
+  {
+    key: 'Content-Security-Policy',
+    value: "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
+  },
+  { key: 'X-Frame-Options', value: 'DENY' },
+  { key: 'X-Content-Type-Options', value: 'nosniff' },
+  { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+  { key: 'Permissions-Policy', value: 'camera=(self), microphone=(), geolocation=(), payment=()' },
+];
+
 const nextConfig: NextConfig = {
   allowedDevOrigins: ['localhost', '127.0.0.1', ...lanHosts],
+  poweredByHeader: false,
+  async headers() {
+    return [{ source: '/:path*', headers: securityHeaders }];
+  },
   // Next.js writes an AGENTS.md on `next dev` otherwise. The repository keeps its own docs.
   agentRules: false,
   turbopack: {

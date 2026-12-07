@@ -300,24 +300,32 @@ async function push(folderArgument: string | undefined) {
     throw new Error('item.json is from an older pull: pull the item again.');
   }
   const source = `?source=${encodeURIComponent(item.sourceVersion)}`;
-  let photosDone = false;
+  const progress = { oldPhotosGone: false, photosDone: false };
 
   try {
-    await pushPhotos(folder, item, source);
-    photosDone = !options['no-photos'];
+    await pushPhotos(folder, item, source, progress);
+    progress.photosDone = !options['no-photos'];
     await pushListing(folder, item, listing, source);
   } catch (error) {
     if (!(error instanceof ChangedError)) throw error;
+    const saved = progress.photosDone
+      ? 'the new photos are in, the listing was not saved'
+      : progress.oldPhotosGone
+        ? 'only some of the new photos are in and the listing was not saved'
+        : 'so nothing was saved';
     console.error(
-      photosDone
-        ? `#${item.id} changed in the app during the push: the new photos are in, the listing was not saved. Pull and process it again.`
-        : `#${item.id} changed in the app after the pull, so nothing was saved. Pull and process it again.`,
+      `#${item.id} changed in the app after the pull, ${saved}. Pull and process it again.`,
     );
     process.exitCode = 1;
   }
 }
 
-async function pushPhotos(folder: string, item: AgentItem, source: string) {
+async function pushPhotos(
+  folder: string,
+  item: AgentItem,
+  source: string,
+  progress: { oldPhotosGone: boolean },
+) {
   if (options['no-photos']) return;
   const names = await filesIn(path.join(folder, 'final'), /^\d+\.jpg$/);
   if (names.length === 0)
@@ -340,14 +348,20 @@ async function pushPhotos(folder: string, item: AgentItem, source: string) {
   );
 
   await api(`/api/agent/items/${item.id}/final-photos${source}`, { method: 'DELETE' });
+  progress.oldPhotosGone = true;
   for (const [index, { name, photo, thumb }] of photos.entries()) {
     const form = new FormData();
     form.append('photo', new Blob([photo], { type: 'image/jpeg' }), name);
     form.append('thumb', new Blob([thumb], { type: 'image/jpeg' }), `thumb-${name}`);
     try {
-      await api(`/api/agent/items/${item.id}/final-photos`, { method: 'POST', body: form });
+      await api(`/api/agent/items/${item.id}/final-photos${source}`, {
+        method: 'POST',
+        body: form,
+      });
     } catch (error) {
-      console.error(`Stopped at photo ${index + 1} of ${photos.length}: push again once fixed.`);
+      if (!(error instanceof ChangedError)) {
+        console.error(`Stopped at photo ${index + 1} of ${photos.length}: push again once fixed.`);
+      }
       throw error;
     }
   }

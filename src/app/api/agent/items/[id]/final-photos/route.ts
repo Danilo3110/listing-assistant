@@ -7,10 +7,14 @@ import { addPhoto, PhotoError, removePhotos } from '@/lib/photos';
 type Context = RouteContext<'/api/agent/items/[id]/final-photos'>;
 
 // Multipart `photo` + `thumb`. Positions follow upload order, so the first upload is the cover.
+// ?source as for DELETE: an item edited halfway through a push takes no more photos.
 export async function POST(request: Request, context: Context) {
   if (!isAgentRequest(request)) return unauthorized();
-  const item = await findAgentItem(context.params, { id: true });
+  const pulled = pulledVersion(request);
+  if (!pulled) return missingVersion();
+  const item = await findAgentItem(context.params, { ...AGENT_SOURCE, id: true });
   if (!item) return Response.json({ error: 'Not found.' }, { status: 404 });
+  if (sourceVersion(item) !== pulled) return changedSincePull();
 
   const count = await db.photo.count({ where: { itemId: item.id, kind: 'FINAL' } });
   if (count >= MAX_PHOTOS) return Response.json({ error: 'tooMany' }, { status: 400 });

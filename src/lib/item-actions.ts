@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { after } from 'next/server';
+import type { Prisma } from '@/generated/prisma/client';
 import { isId } from './action-input';
 import { MAX_PHOTOS } from './catalog';
 import { DEMO_NEW_ITEMS } from './demo';
@@ -50,17 +51,25 @@ function isIdList(value: unknown): value is string[] {
   return Array.isArray(value) && value.length <= 100 && value.every((id) => typeof id === 'string');
 }
 
-async function ownedItem(id: number) {
+/** The signed-in user, once the item is known to be theirs. */
+async function itemOwner(id: number) {
   if (!isId(id)) throw new Error('Item not found');
   const user = await requireUser();
-  const item = await db.item.findFirst({
-    where: { id, userId: user.id },
-    select: {
-      id: true,
-      status: true,
-      listingOutdated: true,
-      listing: { select: { itemId: true } },
-    },
+  const item = await db.item.findFirst({ where: { id, userId: user.id }, select: { id: true } });
+  if (!item) throw new Error('Item not found');
+  return user;
+}
+
+/**
+ * The item inside a transaction, its row locked first: a sale recorded or a listing pushed at the
+ * same moment waits, and the status read here is the one the write builds on. Only `tx` here: a
+ * query on `db` would wait for another connection while this one holds the lock.
+ */
+async function lockedItem(tx: Prisma.TransactionClient, id: number, userId: string) {
+  await tx.$queryRaw`SELECT id FROM "Item" WHERE id = ${id} AND "userId" = ${userId} FOR UPDATE`;
+  const item = await tx.item.findFirst({
+    where: { id, userId },
+    select: { status: true, listingOutdated: true },
   });
   if (!item) throw new Error('Item not found');
   return item;
@@ -123,12 +132,12 @@ export async function updateItem(
   keptPhotoIds: string[],
   uploads: StagedPhoto[] = [],
 ): Promise<SaveItemResult> {
-  const item = await ownedItem(id);
+  const user = await itemOwner(id);
   const { data, errors } = validateItem(values);
   if (!data) return { ok: false, errors };
   const staged = readUploads(uploads);
   if (!staged || !isIdList(keptPhotoIds)) return { ok: false, photoError: 'badKey' };
-  if ((await requireUser()).role === 'demo' && staged.length > 0) {
+  if (user.role === 'demo' && staged.length > 0) {
     return { ok: false, photoError: 'demo' };
   }
 
@@ -173,20 +182,21 @@ export async function updateItem(
   const changed = removed.length > 0 || added.length > 0 || !sameData(current, data);
 
   await removePhotos(removed);
-  await db.$transaction([
-    ...kept.map((photoId, index) =>
-      db.photo.update({ where: { id: photoId }, data: { position: index + 1 } }),
-    ),
-    ...added.map((photo, index) =>
-      db.photo.create({
+  await db.$transaction(async (tx) => {
+    const item = await lockedItem(tx, id, user.id);
+    for (const [index, photoId] of kept.entries()) {
+      await tx.photo.update({ where: { id: photoId }, data: { position: index + 1 } });
+    }
+    for (const [index, photo] of added.entries()) {
+      await tx.photo.create({
         data: { ...photo, itemId: id, kind: 'ORIGINAL', position: kept.length + index + 1 },
-      }),
-    ),
-    db.item.update({
+      });
+    }
+    await tx.item.update({
       where: { id },
       data: { ...data, ...(changed ? statusAfterEdit(item) : {}) },
-    }),
-  ]);
+    });
+  });
   if (added.length > 0) cleanUpLater();
 
   revalidatePath('/items', 'layout');
@@ -234,21 +244,23 @@ export async function saveListing(
   id: number,
   values: ListingFormValues,
 ): Promise<SaveListingResult> {
-  const item = await ownedItem(id);
+  const user = await itemOwner(id);
   const { data, errors } = validateListing(values);
   if (!data) return { ok: false, errors };
 
-  await db.$transaction([
-    db.listing.upsert({
+  // The item row first, like the agent's push: the two can't lock each other out.
+  await db.$transaction(async (tx) => {
+    const item = await lockedItem(tx, id, user.id);
+    await tx.item.update({
+      where: { id },
+      data: { status: item.status === 'WAITING' ? 'READY' : item.status, listingOutdated: false },
+    });
+    await tx.listing.upsert({
       where: { itemId: id },
       create: { itemId: id, ...data, ownerEdited: true },
       update: { ...data, ownerEdited: true },
-    }),
-    db.item.update({
-      where: { id },
-      data: { status: item.status === 'WAITING' ? 'READY' : item.status, listingOutdated: false },
-    }),
-  ]);
+    });
+  });
   revalidatePath('/items', 'layout');
   return { ok: true };
 }

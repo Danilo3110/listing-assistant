@@ -58,8 +58,10 @@ export function suggestCut(
   const now = currentPrice(item.events, item.listingPrice);
   if (days === null || days < CUT_AFTER_DAYS || !now) return null;
 
-  const size = step(now);
-  let price = Math.floor((now * (1 - CUT)) / size) * size;
+  // The step suits the new price: 3.200 goes to 2.800, not past 2.880 to 2.500.
+  const target = now * (1 - CUT);
+  const size = step(target);
+  let price = Math.floor(target / size) * size;
   if (price >= now) price = now - size;
   if (item.minPrice && price < item.minPrice) price = item.minPrice;
   return price > 0 && price < now ? { price, days } : null;

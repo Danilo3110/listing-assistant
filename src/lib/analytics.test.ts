@@ -114,6 +114,46 @@ describe('computeAnalytics', () => {
     expect(data.unknownPlatform).toBe(0);
   });
 
+  it('does not count a higher price as a cut', () => {
+    const raised = computeAnalytics(
+      [
+        item(8, {
+          status: 'SOLD',
+          events: [
+            ['POSTED', '2026-11-01', 4000],
+            ['PRICE', '2026-11-10', 4500],
+            ['SOLD', '2026-11-20', 4500],
+          ],
+        }),
+      ],
+      TODAY,
+    );
+    expect(raised.fullPrice.count).toBe(1);
+    expect(raised.afterCut.count).toBe(0);
+  });
+
+  it('counts by place what was on sale in the period, even if posted before it', () => {
+    const early = item(10, {
+      status: 'SOLD',
+      events: [
+        ['POSTED', '2025-12-10', 5000],
+        ['SOLD', '2026-01-15', 5000],
+      ],
+    });
+    const gone = item(11, {
+      status: 'REMOVED',
+      events: [
+        ['POSTED', '2025-05-01', 5000],
+        ['REMOVED', '2025-06-01'],
+      ],
+    });
+    const year = computeAnalytics([early, gone], TODAY, 'year');
+    expect(year.byPlatform).toEqual([
+      { platform: 'KUPUJEMPRODAJEM', posted: 1, sold: 1, earned: 5000, avgDays: 36 },
+    ]);
+    expect(year.postedCount).toBe(0);
+  });
+
   it('suggests a lower price for what has sat at one price too long', () => {
     const stale = computeAnalytics(
       [item(6, { status: 'POSTED', minPrice: 4200, events: [['POSTED', '2026-11-01', 5000]] })],

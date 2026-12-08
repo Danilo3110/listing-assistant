@@ -57,16 +57,31 @@ function write(key: string, value: string[] | null) {
   window.dispatchEvent(new Event(CHANGED));
 }
 
+/** Posted: the ticks of every version of the item's listing go. */
+function forget(itemId: number) {
+  try {
+    const prefix = `post-guide:${itemId}:`;
+    const keys = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index));
+    for (const key of keys) if (key?.startsWith(prefix)) localStorage.removeItem(key);
+  } catch {
+    // Private mode: the ticks just won't outlive the page.
+  }
+  window.dispatchEvent(new Event(CHANGED));
+}
+
 export function GuideProvider({
   itemId,
+  version,
   steps,
   children,
 }: {
   itemId: number;
+  /** When the listing was last written: a rewritten one starts with no ticks. */
+  version: number;
   steps: string[];
   children: React.ReactNode;
 }) {
-  const key = `post-guide:${itemId}`;
+  const key = `post-guide:${itemId}:${version}`;
   const raw = useSyncExternalStore(
     subscribe,
     () => read(key),
@@ -92,9 +107,9 @@ export function GuideProvider({
         if (!next.delete(step)) next.add(step);
         save(next);
       },
-      clear: () => write(key, null),
+      clear: () => forget(itemId),
     };
-  }, [key, raw, steps]);
+  }, [itemId, key, raw, steps]);
   return <GuideContext value={guide}>{children}</GuideContext>;
 }
 

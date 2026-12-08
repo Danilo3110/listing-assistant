@@ -5,6 +5,7 @@ import {
   firstDate,
   firstPrice,
   PLATFORM_KEYS,
+  sortEvents,
   type MarketEvent,
 } from './market';
 import { suggestCut } from './pricing';
@@ -82,6 +83,18 @@ function discount(sale: Sale) {
   return Math.max(0, (sale.first - sale.price) / sale.first);
 }
 
+/** The price went down before `until`. Raising it isn't a cut. */
+function lowered(events: MarketEvent[], listingPrice: number | null, until: Date) {
+  let last = listingPrice;
+  for (const event of sortEvents(events)) {
+    if (event.date > until) break;
+    if (event.price === null) continue;
+    if (event.type === 'PRICE' && last !== null && event.price < last) return true;
+    if (event.type === 'POSTED' || event.type === 'PRICE') last = event.price;
+  }
+  return false;
+}
+
 const daysOf = (sales: Sale[]) => sales.flatMap((sale) => (sale.days === null ? [] : [sale.days]));
 
 const earnedBy = (sales: Sale[]) => sales.reduce((sum, sale) => sum + (sale.price ?? 0), 0);
@@ -146,7 +159,7 @@ export function computeAnalytics(items: AnalyticsItem[], today: Date, period: Pe
         month: sold.date.toISOString().slice(0, 7),
         days: daysOnSale(item.events, today),
         first: firstPrice(item.events, item.listingPrice),
-        cut: item.events.some((event) => event.type === 'PRICE' && event.date <= sold.date),
+        cut: lowered(item.events, item.listingPrice, sold.date),
         // Without an answer, the only place it was posted is where it sold.
         platform: sold.platform ?? (item.postings.length === 1 ? item.postings[0] : null),
       },
@@ -181,6 +194,15 @@ export function computeAnalytics(items: AnalyticsItem[], today: Date, period: Pe
 
   // Sell-through: of what went on sale in the period, how much has sold by now.
   const posted = items.filter((item) => inPeriod(firstDate(item.events, 'POSTED')));
+  // By place: everything that was on sale at some point of the period, so a sale in it is
+  // always among what was posted, even if it went up earlier.
+  const listed = items.filter(
+    (item) =>
+      firstDate(item.events, 'POSTED') !== null &&
+      (item.status === 'POSTED' ||
+        item.status === 'PAUSED' ||
+        inPeriod(sortEvents(item.events).at(-1)?.date ?? null)),
+  );
   const cutSales = sales.filter((sale) => sale.cut);
   const fullSales = sales.filter((sale) => !sale.cut);
 
@@ -206,7 +228,7 @@ export function computeAnalytics(items: AnalyticsItem[], today: Date, period: Pe
     const list = sales.filter((sale) => sale.platform === platform);
     return {
       platform,
-      posted: posted.filter((item) => item.postings.includes(platform)).length,
+      posted: listed.filter((item) => item.postings.includes(platform)).length,
       sold: list.length,
       earned: earnedBy(list),
       avgDays: average(daysOf(list)),

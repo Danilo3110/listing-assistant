@@ -213,7 +213,8 @@ export default async function ItemsPage({ searchParams }: PageProps<'/items'>) {
                 icon={Tag}
                 title={format(m.todo.cut, { count: toCut.length })}
                 hint={m.todo.cutHint}
-                rows={toCut.slice(0, TASK_ROWS).map(({ item, cut }) => ({
+                // Each row has its own price to set, so they're all here.
+                rows={toCut.map(({ item, cut }) => ({
                   id: item.id,
                   href: `/items/${item.id}?step=cut`,
                   title: titleOf(item),
@@ -223,7 +224,6 @@ export default async function ItemsPage({ searchParams }: PageProps<'/items'>) {
                     to: price(cut.price),
                   }),
                 }))}
-                more={moreLink(toCut.length, '/items?group=selling')}
               />
             )}
             {waiting.length > 0 && (

@@ -58,6 +58,9 @@ describe('suggestCut', () => {
     expect(suggestCut(item(posted('2026-11-01', 4500)), today)?.price).toBe(4000);
     expect(suggestCut(item(posted('2026-11-01', 2500)), today)?.price).toBe(2200);
     expect(suggestCut(item(posted('2026-11-01', 26000)), today)?.price).toBe(23000);
+    // The step of the new price: not past 2.880 down to 2.500.
+    expect(suggestCut(item(posted('2026-11-01', 3200)), today)?.price).toBe(2800);
+    expect(suggestCut(item(posted('2026-11-01', 21000)), today)?.price).toBe(18500);
   });
 
   it('never goes under the owner’s lowest price, and stops there', () => {

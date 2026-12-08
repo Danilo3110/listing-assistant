@@ -250,19 +250,27 @@ export default async function ItemPage({ params, searchParams }: PageProps<'/ite
   );
 
   const listingSection = FOLDED.includes(item.status) ? (
-    <details className={`${card} group`}>
-      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
-        <h2 id="listing-title" className="text-lg">
-          {m.listing.title}
-        </h2>
-        <span className="inline-flex items-center gap-1 text-[0.88rem] font-bold text-muted">
-          <span className="group-open:hidden">{m.item.showListing}</span>
-          <span className="hidden group-open:inline">{m.item.hideListing}</span>
-          <ChevronDown size={17} aria-hidden="true" className="transition group-open:rotate-180" />
-        </span>
-      </summary>
-      <div className="mt-5 grid gap-5">{listingBody}</div>
-    </details>
+    // The heading is inside the summary, where it's read as part of a button: the section keeps
+    // the name, as when it isn't folded.
+    <section aria-labelledby="listing-title" className={card}>
+      <details className="group">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
+          <h2 id="listing-title" className="text-lg">
+            {m.listing.title}
+          </h2>
+          <span className="inline-flex items-center gap-1 text-[0.88rem] font-bold text-muted">
+            <span className="group-open:hidden">{m.item.showListing}</span>
+            <span className="hidden group-open:inline">{m.item.hideListing}</span>
+            <ChevronDown
+              size={17}
+              aria-hidden="true"
+              className="transition group-open:rotate-180"
+            />
+          </span>
+        </summary>
+        <div className="mt-5 grid gap-5">{listingBody}</div>
+      </details>
+    </section>
   ) : (
     <section aria-labelledby="listing-title" className={`${card} grid gap-5`}>
       <h2 id="listing-title" className="text-lg">
@@ -337,7 +345,7 @@ export default async function ItemPage({ params, searchParams }: PageProps<'/ite
       ) : (
         <>
           {guided ? (
-            <GuideProvider itemId={item.id} steps={steps}>
+            <GuideProvider itemId={item.id} version={listing.updatedAt.getTime()} steps={steps}>
               {listingSection}
             </GuideProvider>
           ) : (

@@ -9,6 +9,7 @@ import CopyButton from './CopyButton';
 import { Block } from './Block';
 import { card, ghostButton, iconButton, primaryButton } from './styles';
 import { BusyIcon } from './Spinner';
+import { useToast } from './Toaster';
 
 export type UserRow = {
   id: string;
@@ -50,6 +51,8 @@ export default function UsersPanel({ users, pending, demo }: Props) {
   const [inviting, setInviting] = useState(false);
   const [demoDone, setDemoDone] = useState(false);
   const [busy, startTransition] = useTransition();
+  const toast = useToast();
+  const failToast = () => toast({ tone: 'error', text: m.common.error });
 
   function makeLink(action: () => Promise<LinkResult>, kind: Shown['kind'], name?: string) {
     setFailed(null);
@@ -57,23 +60,36 @@ export default function UsersPanel({ users, pending, demo }: Props) {
     startTransition(async () => {
       try {
         const result = await action();
-        if (result.ok) setShown({ url: result.url, kind, name });
-        else setFailed('links');
+        if (result.ok) {
+          setShown({ url: result.url, kind, name });
+          toast({ tone: 'success', text: m.toast.linkMade });
+        } else {
+          setFailed('links');
+          failToast();
+        }
       } catch {
         setFailed('links');
+        failToast();
       }
     });
   }
 
-  function run(action: () => Promise<unknown>, section: 'links' | 'demo', onDone?: () => void) {
+  function run(
+    action: () => Promise<unknown>,
+    section: 'links' | 'demo',
+    done: string,
+    onDone?: () => void,
+  ) {
     setFailed(null);
     setInviting(false);
     startTransition(async () => {
       try {
         await action();
         onDone?.();
+        toast({ tone: 'success', text: done });
       } catch {
         setFailed(section);
+        failToast();
       }
     });
   }
@@ -184,6 +200,7 @@ export default function UsersPanel({ users, pending, demo }: Props) {
                       run(
                         () => revokeInvite(link.id),
                         'links',
+                        m.toast.revoked,
                         () => setShown(null),
                       )
                     }
@@ -218,7 +235,7 @@ export default function UsersPanel({ users, pending, demo }: Props) {
           <button
             type="button"
             disabled={busy}
-            onClick={() => run(resetDemoNow, 'demo', () => setDemoDone(true))}
+            onClick={() => run(resetDemoNow, 'demo', text.demoDone, () => setDemoDone(true))}
             className={ghostButton}
           >
             <RotateCcw size={17} aria-hidden="true" />

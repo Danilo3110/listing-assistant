@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import { ToastProvider } from '@/components/Toaster';
 import { I18nProvider } from '@/i18n/client';
 import { getI18n, getTheme } from '@/i18n/server';
 import { SITE_NAME, SITE_URL } from '@/lib/site';
@@ -41,7 +42,7 @@ export default async function RootLayout({ children }: LayoutProps<'/'>) {
     >
       <body className="min-h-svh font-sans antialiased">
         <I18nProvider locale={locale} messages={m}>
-          {children}
+          <ToastProvider>{children}</ToastProvider>
         </I18nProvider>
       </body>
     </html>

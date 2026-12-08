@@ -6,6 +6,7 @@ import { useI18n } from '@/i18n/client';
 import { freeSoldPhotos } from '@/lib/storage-actions';
 import { ghostButton } from './styles';
 import { BusyIcon } from './Spinner';
+import { useToast } from './Toaster';
 
 type Props = {
   /** What would be deleted, or null when nothing can be. */
@@ -19,14 +20,18 @@ export default function FreeSpace({ freeable, question }: Props) {
   const text = m.admin.storage;
   const [pending, startTransition] = useTransition();
   const [result, setResult] = useState<string | null>(null);
+  const toast = useToast();
 
   function free() {
     if (!window.confirm(question)) return;
     startTransition(async () => {
       try {
-        setResult(plural(text.freed, await freeSoldPhotos()));
+        const message = plural(text.freed, await freeSoldPhotos());
+        setResult(message);
+        toast({ tone: 'success', text: message });
       } catch {
         setResult(m.common.error);
+        toast({ tone: 'error', text: m.common.error });
       }
     });
   }

@@ -8,15 +8,30 @@ import { SETTINGS_MAX } from '@/lib/settings';
 import { saveSettings, type SettingsState } from '@/lib/settings-actions';
 import { card, hint, input, label, primaryButton } from './styles';
 import { Spinner } from './Spinner';
+import { useToast } from './Toaster';
 
 const INITIAL: SettingsState = { status: 'idle' };
 
 const checkbox = 'size-5 shrink-0 cursor-pointer accent-primary';
 
 export default function SettingsForm({ values }: { values: SettingsValues }) {
-  const [state, formAction, pending] = useActionState(saveSettings, INITIAL);
   const { m } = useI18n();
+  const toast = useToast();
   const text = m.settings;
+  const [state, formAction, pending] = useActionState(
+    async (previous: SettingsState, formData: FormData) => {
+      try {
+        const next = await saveSettings(previous, formData);
+        if (next.status === 'saved') toast({ tone: 'success', text: m.toast.settingsSaved });
+        if (next.status === 'invalid') toast({ tone: 'error', text: text.tooLong });
+        return next;
+      } catch (error) {
+        toast({ tone: 'error', text: m.common.error });
+        throw error;
+      }
+    },
+    INITIAL,
+  );
 
   return (
     <form action={formAction} className="grid gap-4">

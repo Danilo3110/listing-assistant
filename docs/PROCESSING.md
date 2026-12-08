@@ -178,7 +178,7 @@ Run `npm run agent -- render work/<app>/<folder>`, then look at every `final/*.j
 
 ### 6. Push
 
-`npm run agent -- push work/<app>/<folder>` replaces the item's listing photos with `final/*.jpg` and then saves `listing.json`. The listing goes last, so an item never shows up as ready with half its photos. A waiting item becomes "Listing ready". Items that are already on sale, paused, taken down or sold keep their status and their sales history. To change only the text, add `--no-photos`.
+`npm run agent -- push work/<app>/<folder>` replaces the item's listing photos with `final/*.jpg` and then saves `listing.json`. The listing goes last, so an item never shows up as ready with half its photos. A waiting item becomes "Listing ready". Items that are already on sale, paused, taken down or sold keep their status and their sales history. To change only the text, add `--no-photos`. In the app the owner can reorder the listing photos or remove some; a push with photos replaces them with `final/` again.
 
 If the owner edited the item, its photos or its listing text in the app after the pull, the push stops and says so: the owner's edit wins. Every request of the push checks this, so an edit made before the push saves nothing at all; an edit made in the seconds while it runs stops it halfway, and the message says which part is already in. Either way, pull the item again and process it from the new data. Recording a market step (posted, sold …) in the meantime is not a change.
 

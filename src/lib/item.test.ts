@@ -6,6 +6,7 @@ import {
   parseLink,
   parsePrice,
   statusAfterEdit,
+  statusAfterListing,
   toggleListValue,
   validateItem,
   type ItemFormValues,
@@ -240,5 +241,21 @@ describe('statusAfterEdit', () => {
   it('returns only the two fields, since the result goes straight into the update', () => {
     const item = { id: 11, status: 'WAITING' as const, listingOutdated: true, listing: null };
     expect(statusAfterEdit(item)).toStrictEqual({ status: 'WAITING', listingOutdated: true });
+  });
+});
+
+describe('statusAfterListing', () => {
+  it('makes a waiting item ready and the listing current', () => {
+    expect(statusAfterListing({ status: 'WAITING' })).toEqual({
+      status: 'READY',
+      listingOutdated: false,
+    });
+  });
+
+  it('keeps the place of an item already on the market', () => {
+    expect(statusAfterListing({ status: 'POSTED' })).toEqual({
+      status: 'POSTED',
+      listingOutdated: false,
+    });
   });
 });

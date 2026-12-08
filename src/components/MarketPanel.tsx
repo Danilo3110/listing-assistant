@@ -41,6 +41,7 @@ import {
 import { Block } from './Block';
 import { chip, ghostButton, hint, iconButton, input, label, primaryButton } from './styles';
 import { Spinner } from './Spinner';
+import { useToast } from './Toaster';
 
 export type PanelEvent = { id: number; type: EventType; date: Date; price: number | null };
 export type PanelPosting = { id: number; platform: Platform; url: string | null };
@@ -75,22 +76,33 @@ const isPriced = (type: EventType): type is PricedEvent =>
 
 const ON_MARKET: ItemStatus[] = ['POSTED', 'PAUSED', 'REMOVED', 'SOLD'];
 
-/** Runs a market action and keeps its error, so each part of the panel can show its own. */
+/**
+ * Runs a market action and keeps its error, so each part of the panel can show its own. Both
+ * outcomes are toasted too: `done` says what was saved.
+ */
 function useMarketAction() {
+  const { m } = useI18n();
+  const toast = useToast();
   const [error, setError] = useState<MarketErrorCode | null>(null);
   const [failed, setFailed] = useState(false);
   const [pending, startTransition] = useTransition();
 
-  function run(action: () => Promise<MarketResult>, onDone?: () => void) {
+  function run(action: () => Promise<MarketResult>, done: string, onDone?: () => void) {
     setError(null);
     setFailed(false);
     startTransition(async () => {
       try {
         const result = await action();
-        if (result.ok) onDone?.();
-        else setError(result.error);
+        if (result.ok) {
+          onDone?.();
+          toast({ tone: 'success', text: done });
+        } else {
+          setError(result.error);
+          toast({ tone: 'error', text: m.market.errors[result.error] });
+        }
       } catch {
         setFailed(true);
+        toast({ tone: 'error', text: m.common.error });
       }
     });
   }
@@ -184,6 +196,7 @@ export default function MarketPanel({
     }));
     action.run(
       () => recordEvent(itemId, { type, date: day, price: amount, postings: chosen }),
+      format(m.toast.event, { event: m.market.events[type] }),
       () => setOpen(null),
     );
   }
@@ -334,7 +347,7 @@ export default function MarketPanel({
                   type="button"
                   title={m.market.reprocessHint}
                   disabled={action.pending}
-                  onClick={() => action.run(() => reprocess(itemId))}
+                  onClick={() => action.run(() => reprocess(itemId), m.toast.reprocess)}
                   className={ghostButton}
                 >
                   <RotateCcw size={17} aria-hidden="true" />
@@ -373,7 +386,7 @@ export default function MarketPanel({
           <button
             type="button"
             disabled={action.pending}
-            onClick={() => action.run(() => undoLastEvent(itemId))}
+            onClick={() => action.run(() => undoLastEvent(itemId), m.toast.undone)}
             className="mt-2 -ml-3 inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full px-3 text-[0.88rem] font-bold text-muted transition hover:bg-sunken hover:text-ink disabled:cursor-progress"
           >
             <Undo2 size={16} aria-hidden="true" />
@@ -405,6 +418,7 @@ function Postings({ itemId, postings }: { itemId: number; postings: PanelPosting
     const id = editing === 'new' ? undefined : (editing ?? undefined);
     action.run(
       () => savePosting(itemId, { id, platform, url }),
+      m.toast.postingSaved,
       () => setEditing(null),
     );
   }
@@ -495,7 +509,9 @@ function Postings({ itemId, postings }: { itemId: number; postings: PanelPosting
                     type="button"
                     aria-label={format(m.market.removePosting, { platform: name })}
                     disabled={action.pending}
-                    onClick={() => action.run(() => removePosting(itemId, posting.id))}
+                    onClick={() =>
+                      action.run(() => removePosting(itemId, posting.id), m.toast.postingRemoved)
+                    }
                     className={iconButton}
                   >
                     <X size={18} aria-hidden="true" />

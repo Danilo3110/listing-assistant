@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { useI18n } from '@/i18n/client';
+import { useToast } from './Toaster';
 
 // The Clipboard API needs a secure context (https or localhost); plain http uses execCommand.
 async function copyToClipboard(text: string) {
@@ -34,12 +35,19 @@ async function copyToClipboard(text: string) {
 
 export default function CopyButton({ text, label }: { text: string; label?: string }) {
   const { m } = useI18n();
+  const toast = useToast();
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
 
   async function copy() {
-    setState((await copyToClipboard(text)) ? 'copied' : 'failed');
+    const copied = await copyToClipboard(text);
+    setState(copied ? 'copied' : 'failed');
+    toast(
+      copied
+        ? { tone: 'success', text: m.toast.copied, group: 'copy' }
+        : { tone: 'error', text: m.toast.copyFailed, group: 'copy' },
+    );
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setState('idle'), 2200);
   }

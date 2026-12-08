@@ -31,6 +31,30 @@ export const en: Messages = {
     showPassword: 'Show password',
   },
 
+  toast: {
+    region: 'Notifications',
+    close: 'Close notification',
+    copied: 'Copied, ready to paste.',
+    copyFailed: 'Copying didn’t work. Select the text and copy it by hand.',
+    itemSaved: 'Changes saved.',
+    listingSaved: 'Listing text saved.',
+    checkFields: 'Check the fields marked in red.',
+    event: 'Recorded: {event}.',
+    undone: 'Last step undone.',
+    reprocess: 'The listing will be written again at the next processing.',
+    postingSaved: 'Ad link saved.',
+    postingRemoved: 'Ad link removed.',
+    settingsSaved: 'Settings saved.',
+    linkMade: 'Link created. Copy it and send it.',
+    revoked: 'Link revoked.',
+    twoFactorOn: 'Two-step sign-in is on.',
+    twoFactorOff: 'Two-step sign-in is off.',
+    flash: {
+      itemDeleted: 'Item deleted.',
+      signedOut: 'You’re signed out.',
+    },
+  },
+
   nav: {
     menu: 'Main menu',
     items: 'Items',
@@ -562,7 +586,7 @@ export const en: Messages = {
     editTitle: 'Edit',
     editIntro: 'Change what you need and save.',
     editIntroReady:
-      'The listing is already written. If you change something, the item goes back to be processed.',
+      'The listing is already written. Photo order, listing photos and the text change right away, with no new processing. New photos and changed details send the item back to the AI agent.',
     savedNext: 'Saved: {name}. You can add the next item right away.',
     savedNextUnnamed: 'Saved. You can add the next item right away.',
     view: 'View',
@@ -577,6 +601,7 @@ export const en: Messages = {
 
     photos: {
       title: 'Photos',
+      yours: 'Your photos',
       add: 'Add photos',
       full: '{max} photos added',
       help: 'Camera or gallery on a phone, or drag photos here. They upload right away, while you fill in the rest.',
@@ -589,8 +614,30 @@ export const en: Messages = {
       retryShort: 'Retry',
       alt: 'Photo {number}',
       remove: 'Remove photo {number}',
+      order: 'Drag a photo to another place. On a phone, drag it by the number in the corner.',
+      move: 'Move photo {number} (drag, or arrow keys)',
+      moved: 'Photo is now {number} of {count}.',
       cantOpen:
         'The browser can’t open this photo (probably HEIC). Send it from the phone or save it as JPG.',
+    },
+
+    finals: {
+      title: 'Listing photos',
+      intro:
+        'The edited photos, in the order you add them on KP; the first is the cover. Drag to change the order. A removed one is deleted when you save.',
+      none: 'No listing photos. Your photos are below.',
+      cover: 'Cover',
+      alt: 'Listing photo {number}',
+      move: 'Move listing photo {number} (drag, or arrow keys)',
+      remove: 'Remove listing photo {number}',
+      removed: two('{count} photo removed.', '{count} photos removed.'),
+      restore: 'Bring back',
+    },
+
+    listing: {
+      title: 'Listing text',
+      intro:
+        'What you change here is kept as yours, and the AI agent doesn’t overwrite it. When you fix the text, changes to the details below don’t send the item back; new photos do.',
     },
 
     about: {

@@ -31,6 +31,30 @@ export const sr = {
     showPassword: 'Prikaži lozinku',
   },
 
+  toast: {
+    region: 'Obaveštenja',
+    close: 'Zatvori obaveštenje',
+    copied: 'Kopirano, možeš da nalepiš.',
+    copyFailed: 'Kopiranje nije uspelo. Označi tekst i kopiraj ručno.',
+    itemSaved: 'Izmene su sačuvane.',
+    listingSaved: 'Tekst oglasa je sačuvan.',
+    checkFields: 'Proveri polja označena crvenom.',
+    event: 'Zabeleženo: {event}.',
+    undone: 'Poslednji korak je poništen.',
+    reprocess: 'Oglas se piše ponovo pri sledećoj obradi.',
+    postingSaved: 'Link oglasa je sačuvan.',
+    postingRemoved: 'Link oglasa je uklonjen.',
+    settingsSaved: 'Podešavanja su sačuvana.',
+    linkMade: 'Link je napravljen. Kopiraj ga i pošalji.',
+    revoked: 'Link je poništen.',
+    twoFactorOn: 'Prijava u dva koraka je uključena.',
+    twoFactorOff: 'Prijava u dva koraka je isključena.',
+    flash: {
+      itemDeleted: 'Stvar je obrisana.',
+      signedOut: 'Odjavio si se.',
+    },
+  },
+
   nav: {
     menu: 'Glavni meni',
     items: 'Stvari',
@@ -558,7 +582,8 @@ export const sr = {
       'Sva polja su opciona. Što više staviš, to je oglas tačniji, a slike etiketa su najvažnije.',
     editTitle: 'Izmena',
     editIntro: 'Promeni šta treba i sačuvaj.',
-    editIntroReady: 'Oglas je već napisan. Ako nešto promeniš, stvar se vraća na obradu.',
+    editIntroReady:
+      'Oglas je već napisan. Redosled slika, slike za oglas i tekst menjaš odmah, bez nove obrade. Nove slike i promenjeni podaci vraćaju stvar AI agentu.',
     savedNext: 'Sačuvano: {name}. Možeš odmah da dodaš sledeću stvar.',
     savedNextUnnamed: 'Sačuvano. Možeš odmah da dodaš sledeću stvar.',
     view: 'Pogledaj',
@@ -573,6 +598,7 @@ export const sr = {
 
     photos: {
       title: 'Slike',
+      yours: 'Tvoje slike',
       add: 'Dodaj slike',
       full: 'Dodato je {max} slika',
       help: 'Kamera ili galerija na telefonu, ili prevuci slike ovde. Šalju se odmah, dok popunjavaš ostalo.',
@@ -585,8 +611,34 @@ export const sr = {
       retryShort: 'Ponovo',
       alt: 'Slika {number}',
       remove: 'Ukloni sliku {number}',
+      order: 'Prevuci sliku na drugo mesto. Na telefonu je vuci za broj u uglu.',
+      move: 'Pomeri sliku {number} (prevuci, ili strelice)',
+      moved: 'Slika je sada {number}. od {count}.',
       cantOpen:
         'Browser ne može da otvori ovu sliku (verovatno HEIC). Pošalji je sa telefona ili sačuvaj kao JPG.',
+    },
+
+    finals: {
+      title: 'Slike za oglas',
+      intro:
+        'Sređene slike, ovim redom ih postavljaš na KP; prva je naslovna. Prevuci da promeniš redosled. Uklonjena se briše kad sačuvaš.',
+      none: 'Nema slika za oglas. Ispod su tvoje slike.',
+      cover: 'Naslovna',
+      alt: 'Slika za oglas {number}',
+      move: 'Pomeri sliku za oglas {number} (prevuci, ili strelice)',
+      remove: 'Ukloni sliku za oglas {number}',
+      removed: plural(
+        'Uklonjena je {count} slika.',
+        'Uklonjene su {count} slike.',
+        'Uklonjeno je {count} slika.',
+      ),
+      restore: 'Vrati',
+    },
+
+    listing: {
+      title: 'Tekst oglasa',
+      intro:
+        'Šta ovde promeniš pamti se kao tvoje i AI agent to ne prepisuje. Kad ispraviš tekst, izmene podataka ispod ne vraćaju stvar na obradu; nove slike je vraćaju.',
     },
 
     about: {

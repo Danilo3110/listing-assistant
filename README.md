@@ -69,15 +69,17 @@ The agent only processes the owner's items. Invited users, and the demo, write t
 - Brand, model, size and how it fits against the label, colour, material, condition, defects and free notes. Every field is optional except the kind of item: the brand can be read from the label, and the price comes from research.
 - Quick ticks that buyers ask about (waterproof, down, detachable hood, receipt …), a link to the product page, where it was bought, and KP's "fixed price" and "exchange" boxes.
 - Your own price estimate, the lowest price you'd accept (private, never written in the listing) and what it cost new.
+- Photos go in any order: drag one with a finger by the number in its corner, with the mouse anywhere on it, or move it with the arrow keys.
 - The form keeps the kind of item after saving, so a pile of jackets goes in quickly.
+- Every action confirms itself in a notice at the top of the screen: green when it worked, red when it didn't.
 
 ### A listing ready to copy
 
 - One-click copy buttons for the title, the description and the price, each on its own, ready to paste into KP's form.
-- "For the KP form": category, condition, size (`XL (52)`, `43`), colour, material, brand, fixed price, exchange and delivery, mapped to the choices in KP's own form.
+- "For the KP form", right after the title, because KP asks for it before the description: category, condition, size (`XL (52)`, `43`), colour, material, brand, fixed price, exchange and delivery, mapped to the choices in KP's own form.
 - The price note and the comparable KP listings the price is based on.
-- Edited photos in listing order with the cover marked, downloadable one by one or as a zip.
-- You can write the listing yourself or edit the suggested one. Processing the item again keeps your wording.
+- Edited photos in listing order with the cover marked, downloadable one by one or as a zip. Edit changes their order or removes one without processing the item again.
+- You can write the listing yourself or edit the suggested one, on the item page or in Edit together with the item. Processing the item again keeps your wording.
 
 ### Sales tracking
 
@@ -94,7 +96,7 @@ The agent only processes the owner's items. Invited users, and the demo, write t
 - **Admin → Storage** shows how much of the free Blob plan is used: stored bytes and this month's Blob operations. Every upload and folder listing is counted in the database as it happens. Just before either limit the app stops taking new photos, because Vercel locks the whole store for 30 days once a free limit is passed and every photo would stop loading.
 - Photos uploaded from the form for an item that's never saved are recorded and deleted after a day, without listing the store. A button in Admin → Storage clears the ones left from before that record.
 - `npm run agent -- backup` saves everything on the owner's computer: one JSON file with the items, listings, sales and settings, and every photo with its thumbnail. It downloads only what isn't there yet, so running it again is quick.
-- Photos are deleted only when you delete the item, or when you press "Delete large photos of sold items" in Admin → Storage. That button takes only photos the backup has already saved, and keeps the thumbnails, so sold items still show in the list and the analytics.
+- Photos are deleted only when you remove them in Edit, delete the item, or press "Delete large photos of sold items" in Admin → Storage. That button takes only photos the backup has already saved, and keeps the thumbnails, so sold items still show in the list and the analytics.
 
 ### Analytics
 

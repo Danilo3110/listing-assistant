@@ -9,9 +9,16 @@ import { MAX_PHOTOS } from './catalog';
 import { DEMO_NEW_ITEMS } from './demo';
 import { DEMO_SAMPLE_COUNT } from './demo-reset';
 import { db } from './db';
+import { setFlash } from './flash-cookie';
 import { stableJson } from './format';
-import { statusAfterEdit, validateItem, type ItemErrors } from './item';
-import { validateListing, type ListingErrors, type ListingFormValues } from './listing';
+import { statusAfterEdit, statusAfterListing, validateItem, type ItemErrors } from './item';
+import {
+  validateListing,
+  type ListingData,
+  type ListingErrors,
+  type ListingFormValues,
+} from './listing';
+import { orderFinals, orderOriginals, readPhotoEntries, type PhotoEntry } from './photo-order';
 import { PhotoError, removePhotos, type PhotoErrorCode } from './photos';
 import { requireUser } from './session';
 import { getStorage } from './storage';
@@ -29,8 +36,19 @@ import { zipPathnames } from './zips';
 export type SaveItemResult =
   | { ok: true; id: number }
   | { ok: false; errors: ItemErrors }
+  | { ok: false; listingErrors: ListingErrors }
   | { ok: false; photoError: PhotoErrorCode }
   | { ok: false; error: 'demoFull' };
+
+/** What the edit form changes in the listing itself. Each part is sent only when it changed. */
+export type ListingEdit = {
+  /** The listing photos in the owner's order. */
+  finalOrder?: string[];
+  /** Listing photos the owner removed. */
+  removedFinals?: string[];
+  /** The listing text, rewritten by the owner. */
+  listing?: ListingFormValues;
+};
 
 async function checkUploads(uploads: StagedPhoto[], room: number) {
   if (uploads.length > room) return { photos: null, error: 'tooMany' as const };
@@ -123,25 +141,34 @@ export async function createItem(
 }
 
 /**
- * Saves fields and photos: kept photos in `keptPhotoIds` order, then new uploads. Original photos
- * missing from `keptPhotoIds` are deleted.
+ * Saves fields, photos and the owner's changes to the listing. `photos` is the form's order of
+ * originals, new uploads in their places; originals missing from it are deleted.
  */
 export async function updateItem(
   id: number,
   values: unknown,
-  keptPhotoIds: string[],
-  uploads: StagedPhoto[] = [],
+  photos: PhotoEntry[],
+  edit: ListingEdit = {},
 ): Promise<SaveItemResult> {
   const user = await itemOwner(id);
   const { data, errors } = validateItem(values);
   if (!data) return { ok: false, errors };
-  const staged = readUploads(uploads);
-  if (!staged || !isIdList(keptPhotoIds)) return { ok: false, photoError: 'badKey' };
-  if (user.role === 'demo' && staged.length > 0) {
+  const entries = readPhotoEntries(photos);
+  const { finalOrder = [], removedFinals = [] } = edit;
+  if (!entries || !isIdList(finalOrder) || !isIdList(removedFinals)) {
+    return { ok: false, photoError: 'badKey' };
+  }
+  let listing: ListingData | null = null;
+  if (edit.listing !== undefined) {
+    const checked = validateListing(edit.listing);
+    if (!checked.data) return { ok: false, listingErrors: checked.errors };
+    listing = checked.data;
+  }
+  if (user.role === 'demo' && entries.some((entry) => typeof entry !== 'string')) {
     return { ok: false, photoError: 'demo' };
   }
 
-  const { photos: originals, ...current } = await db.item.findUniqueOrThrow({
+  const { photos: saved, ...current } = await db.item.findUniqueOrThrow({
     where: { id },
     select: {
       name: true,
@@ -162,45 +189,83 @@ export async function updateItem(
       purchase: true,
       originalPrice: true,
       photos: {
-        where: { kind: 'ORIGINAL' },
-        select: { id: true, pathname: true, thumbPathname: true },
+        orderBy: { position: 'asc' },
+        select: { id: true, kind: true, pathname: true, thumbPathname: true },
       },
     },
   });
+  const originals = saved.filter((photo) => photo.kind === 'ORIGINAL');
+  const finals = saved.filter((photo) => photo.kind === 'FINAL');
+
   // A retried save can resend uploads the first attempt already saved: those count as kept.
-  const saved = new Map(originals.map((photo) => [photo.pathname, photo.id]));
-  const keptIds = [...keptPhotoIds, ...staged.flatMap((upload) => saved.get(upload.full) ?? [])];
-  const fresh = staged.filter((upload) => !saved.has(upload.full));
+  const order = orderOriginals(entries, originals);
+  const keptIds = order.filter((entry) => typeof entry === 'string');
+  const fresh = order.filter((entry) => typeof entry !== 'string');
   // Uploads saved on another item would end up shared: deleting one would break the other.
   if ((await savedFrom(fresh)).length > 0) return { ok: false, photoError: 'badKey' };
   const removed = originals.filter((photo) => !keptIds.includes(photo.id));
-  const kept = keptIds.filter((photoId) => originals.some((photo) => photo.id === photoId));
-  const { photos: added, error } = await checkUploads(fresh, MAX_PHOTOS - kept.length);
+  const { photos: added, error } = await checkUploads(fresh, MAX_PHOTOS - keptIds.length);
   if (!added) return { ok: false, photoError: error };
 
-  // A save without real changes keeps the listing current.
-  const changed = removed.length > 0 || added.length > 0 || !sameData(current, data);
+  const finalIds = finals.map((photo) => photo.id);
+  const droppedFinals = finals.filter((photo) => removedFinals.includes(photo.id));
+  const finalsChanged =
+    droppedFinals.length > 0 || orderFinals(finalIds, finalOrder).join() !== finalIds.join();
 
-  await removePhotos(removed);
+  // New photos need the agent, and so do other changes unless the owner rewrote the text with
+  // them. The order of photos and the listing photos never do.
+  const factsChanged = removed.length > 0 || !sameData(current, data);
+  const outdated = added.length > 0 || (factsChanged && !listing);
+
+  await removePhotos([...removed, ...droppedFinals]);
+  if (finalsChanged) {
+    // The zip of the old set; the next download builds a new one.
+    await getStorage().remove(zipPathnames(user.id, [{ id, name: current.name, photos: finals }]));
+  }
   await db.$transaction(async (tx) => {
     const item = await lockedItem(tx, id, user.id);
-    for (const [index, photoId] of kept.entries()) {
-      await tx.photo.update({ where: { id: photoId }, data: { position: index + 1 } });
+    let next = 0;
+    for (const [index, entry] of order.entries()) {
+      const position = index + 1;
+      if (typeof entry === 'string') {
+        await tx.photo.update({ where: { id: entry }, data: { position } });
+      } else {
+        const photo = added[next++];
+        await tx.photo.create({ data: { ...photo, itemId: id, kind: 'ORIGINAL', position } });
+      }
     }
-    for (const [index, photo] of added.entries()) {
-      await tx.photo.create({
-        data: { ...photo, itemId: id, kind: 'ORIGINAL', position: kept.length + index + 1 },
+    if (finalsChanged) {
+      // Read under the lock: a push may have replaced the listing photos since the form opened.
+      const kept = await tx.photo.findMany({
+        where: { itemId: id, kind: 'FINAL' },
+        orderBy: { position: 'asc' },
+        select: { id: true },
       });
+      const ids = orderFinals(
+        kept.map((photo) => photo.id),
+        finalOrder,
+      );
+      for (const [index, photoId] of ids.entries()) {
+        await tx.photo.update({ where: { id: photoId }, data: { position: index + 1 } });
+      }
     }
-    await tx.item.update({
-      where: { id },
-      data: { ...data, ...(changed ? statusAfterEdit(item) : {}) },
-    });
+    const status = outdated ? statusAfterEdit(item) : listing ? statusAfterListing(item) : {};
+    await tx.item.update({ where: { id }, data: { ...data, ...status } });
+    if (listing) await writeOwnerListing(tx, id, listing);
   });
   if (added.length > 0) cleanUpLater();
 
   revalidatePath('/items', 'layout');
   return { ok: true, id };
+}
+
+/** The owner's text, kept as theirs: reprocessing keeps their wording. */
+async function writeOwnerListing(tx: Prisma.TransactionClient, id: number, data: ListingData) {
+  await tx.listing.upsert({
+    where: { itemId: id },
+    create: { itemId: id, ...data, ownerEdited: true },
+    update: { ...data, ownerEdited: true },
+  });
 }
 
 /** Fields that don't affect the listing text: price guidance and KP form checkboxes. */
@@ -234,6 +299,7 @@ export async function deleteItem(id: number) {
   await getStorage().remove(zipPathnames(user.id, [{ ...item, photos: finals }]));
   await db.item.delete({ where: { id } });
   revalidatePath('/items', 'layout');
+  await setFlash('itemDeleted');
   redirect('/items');
 }
 
@@ -251,15 +317,8 @@ export async function saveListing(
   // The item row first, like the agent's push: the two can't lock each other out.
   await db.$transaction(async (tx) => {
     const item = await lockedItem(tx, id, user.id);
-    await tx.item.update({
-      where: { id },
-      data: { status: item.status === 'WAITING' ? 'READY' : item.status, listingOutdated: false },
-    });
-    await tx.listing.upsert({
-      where: { itemId: id },
-      create: { itemId: id, ...data, ownerEdited: true },
-      update: { ...data, ownerEdited: true },
-    });
+    await tx.item.update({ where: { id }, data: statusAfterListing(item) });
+    await writeOwnerListing(tx, id, data);
   });
   revalidatePath('/items', 'layout');
   return { ok: true };

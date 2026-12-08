@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CircleAlert, CircleCheck, Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import type { Category, Condition, Fit } from '@/generated/prisma/enums';
 import { useI18n } from '@/i18n/client';
 import type { Messages } from '@/i18n/messages/sr';
@@ -29,7 +29,9 @@ import {
   type ItemFormValues,
 } from '@/lib/item';
 import { DEMO_NEW_ITEMS } from '@/lib/demo';
-import { createItem, updateItem } from '@/lib/item-actions';
+import { createItem, updateItem, type ListingEdit } from '@/lib/item-actions';
+import { validateListing, type ListingErrors, type ListingFormValues } from '@/lib/listing';
+import type { PhotoEntry } from '@/lib/photo-order';
 import {
   createLimiter,
   discardStaged,
@@ -40,22 +42,28 @@ import {
   UploadError,
   type PreparedPhoto,
 } from '@/lib/prepare-photo';
+import FinalPhotosField from './FinalPhotosField';
+import ListingFields from './ListingFields';
 import PhotoField, { type FormPhoto } from './PhotoField';
 import { card, chip, fieldError, ghostButton, hint, input, label, primaryButton } from './styles';
 import { Spinner } from './Spinner';
+import { useToast } from './Toaster';
+import { moveItem } from './useDragOrder';
 
 type Props = {
   /** Set when editing. Without it the form adds new items, one after another. */
   itemId?: number;
   initialValues: ItemFormValues;
   initialPhotoIds?: string[];
+  /** Editing: the listing's own photos, in order. */
+  initialFinals?: string[];
+  /** Editing: the listing text, once it is written. */
+  initialListing?: ListingFormValues;
   /** Photos go straight to Vercel Blob (production) instead of through the app. */
   directUpload: boolean;
   /** The public demo account, which can't upload photos. */
   demo?: boolean;
 };
-
-type Notice = { tone: 'error' | 'success'; text: string; href?: string };
 
 const fieldId = (path: string) => `field-${path.replace(/\./g, '-')}`;
 
@@ -139,11 +147,14 @@ export default function ItemForm({
   itemId,
   initialValues,
   initialPhotoIds = [],
+  initialFinals = [],
+  initialListing,
   directUpload,
   demo = false,
 }: Props) {
   const router = useRouter();
   const { m, format } = useI18n();
+  const toast = useToast();
   const text = m.form;
   const isEdit = itemId !== undefined;
   const [values, setValues] = useState(initialValues);
@@ -153,8 +164,11 @@ export default function ItemForm({
   const [savedId, setSavedId] = useState(itemId);
   const [errors, setErrors] = useState<ItemErrors>({});
   const [busy, setBusy] = useState<'saving' | 'uploading' | null>(null);
-  const [notice, setNotice] = useState<Notice | null>(null);
   const [dirty, setDirty] = useState(false);
+  const [finals, setFinals] = useState(initialFinals);
+  const [removedFinals, setRemovedFinals] = useState<string[]>([]);
+  const [listing, setListing] = useState(initialListing);
+  const [listingErrors, setListingErrors] = useState<ListingErrors>({});
 
   // Mirrors `photos` so background uploads always see the latest list.
   const photosRef = useRef(photos);
@@ -200,9 +214,12 @@ export default function ItemForm({
   }, [dirty]);
 
   useEffect(() => {
-    if (Object.keys(errors).length === 0) return;
-    document.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
-  }, [errors]);
+    if (Object.keys(errors).length === 0 && Object.keys(listingErrors).length === 0) return;
+    // Centred: near the bottom, the sticky save bar would cover it.
+    const field = document.querySelector<HTMLElement>('[aria-invalid="true"]');
+    field?.focus({ preventScroll: true });
+    field?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [errors, listingErrors]);
 
   function update(patch: Partial<ItemFormValues>) {
     setValues((current) => ({ ...current, ...patch }));
@@ -225,6 +242,34 @@ export default function ItemForm({
       ),
     }));
     setDirty(true);
+  }
+
+  function updateListing(patch: Partial<ListingFormValues>) {
+    setListing((current) => current && { ...current, ...patch });
+    setDirty(true);
+  }
+
+  function moveFinal(from: number, to: number) {
+    setFinals((current) => moveItem(current, from, to));
+    setDirty(true);
+  }
+
+  function removeFinal(id: string) {
+    setFinals((current) => current.filter((entry) => entry !== id));
+    setRemovedFinals((current) => [...current, id]);
+    setDirty(true);
+  }
+
+  /** Back where they were, as near as the new order allows. */
+  function restoreFinals() {
+    setFinals((current) => {
+      const next = [...current];
+      for (const id of removedFinals) {
+        next.splice(Math.min(initialFinals.indexOf(id), next.length), 0, id);
+      }
+      return next;
+    });
+    setRemovedFinals([]);
   }
 
   function toggleFeature(key: FeatureKey) {
@@ -282,7 +327,7 @@ export default function ItemForm({
     const room = MAX_PHOTOS - photosRef.current.length;
     const accepted = files.slice(0, Math.max(0, room));
     if (files.length > accepted.length) {
-      setNotice({ tone: 'error', text: format(text.tooManyPhotos, { max: MAX_PHOTOS }) });
+      toast({ tone: 'error', text: format(text.tooManyPhotos, { max: MAX_PHOTOS }) });
     }
     const entries = accepted.map((file) => ({ file, key: `new-${++keyCounter.current}` }));
     commit([
@@ -312,6 +357,11 @@ export default function ItemForm({
     if (photo?.kind === 'new' && photo.state === 'failed') track(key, upload(key, photo.prepared));
   }
 
+  function movePhoto(from: number, to: number) {
+    commit(moveItem(photosRef.current, from, to));
+    setDirty(true);
+  }
+
   function removePhoto(key: string) {
     const photo = photosRef.current.find((entry) => entry.key === key);
     if (!photo) return;
@@ -331,10 +381,10 @@ export default function ItemForm({
     setValues(emptyFormValues(values.category));
     setSavedId(undefined);
     setDirty(false);
-    setNotice({
+    toast({
       tone: 'success',
       text: name ? format(text.savedNext, { name }) : text.savedNextUnnamed,
-      href: `/items/${id}`,
+      link: { href: `/items/${id}`, label: text.view },
     });
     window.scrollTo({ top: 0, behavior: 'smooth' });
     router.refresh();
@@ -351,22 +401,35 @@ export default function ItemForm({
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
-    setNotice(null);
+    const fail = (message: string) => toast({ tone: 'error', text: message });
 
+    const listingChanged =
+      listing !== undefined && JSON.stringify(listing) !== JSON.stringify(initialListing);
     const check = validateItem(values);
-    if (check.errors) {
-      setErrors(check.errors);
+    const listingCheck = listingChanged ? validateListing(listing) : null;
+    if (check.errors || listingCheck?.errors) {
+      setErrors(check.errors ?? {});
+      setListingErrors(listingCheck?.errors ?? {});
+      fail(m.toast.checkFields);
       return;
     }
     if (!savedId && photos.length === 0 && !values.name.trim()) {
-      setNotice({ tone: 'error', text: text.needPhotoOrName });
+      fail(text.needPhotoOrName);
       return;
     }
     if (photos.some((photo) => photo.kind === 'new' && photo.state === 'error')) {
-      setNotice({ tone: 'error', text: text.removeBroken });
+      fail(text.removeBroken);
       return;
     }
     setErrors({});
+    setListingErrors({});
+
+    const edit: ListingEdit = {};
+    if (removedFinals.length > 0 || finals.join() !== initialFinals.join()) {
+      edit.finalOrder = finals;
+      edit.removedFinals = removedFinals;
+    }
+    if (listingChanged) edit.listing = listing;
 
     try {
       if (tasks.current.size > 0 || photos.some((p) => p.kind === 'new' && p.state === 'failed')) {
@@ -375,39 +438,45 @@ export default function ItemForm({
       }
       const current = photosRef.current;
       if (current.some((photo) => photo.kind === 'new' && photo.state === 'failed')) {
-        setNotice({ tone: 'error', text: text.uploadFailed });
+        fail(text.uploadFailed);
         return;
       }
-      const uploads = current.flatMap((photo) =>
-        photo.kind === 'new' && photo.state === 'uploaded' ? [photo.staged] : [],
+      // The form's order, new uploads in their places.
+      const entries = current.flatMap((photo): PhotoEntry[] =>
+        photo.kind === 'existing' ? [photo.id] : photo.state === 'uploaded' ? [photo.staged] : [],
       );
-      const keptIds = current.flatMap((photo) => (photo.kind === 'existing' ? [photo.id] : []));
 
       setBusy('saving');
       const result = savedId
-        ? await updateItem(savedId, values, keptIds, uploads)
-        : await createItem(values, uploads);
+        ? await updateItem(savedId, values, entries, edit)
+        : await createItem(
+            values,
+            entries.filter((entry) => typeof entry !== 'string'),
+          );
       if (!result.ok) {
-        if ('errors' in result) setErrors(result.errors);
-        else if ('photoError' in result) {
-          setNotice({
-            tone: 'error',
-            text: format(m.photoErrors[result.photoError], { max: MAX_PHOTOS }),
-          });
-        } else setNotice({ tone: 'error', text: format(m.demo.full, { max: DEMO_NEW_ITEMS }) });
+        if ('errors' in result) {
+          setErrors(result.errors);
+          fail(m.toast.checkFields);
+        } else if ('listingErrors' in result) {
+          setListingErrors(result.listingErrors);
+          fail(m.toast.checkFields);
+        } else if ('photoError' in result) {
+          fail(format(m.photoErrors[result.photoError], { max: MAX_PHOTOS }));
+        } else fail(format(m.demo.full, { max: DEMO_NEW_ITEMS }));
         return;
       }
       setSavedId(result.id);
 
       if (isEdit) {
         setDirty(false);
+        toast({ tone: 'success', text: m.toast.itemSaved });
         router.push(`/items/${result.id}`);
         router.refresh();
       } else {
         resetForNextItem(result.id, values.name.trim());
       }
     } catch {
-      setNotice({ tone: 'error', text: m.common.error });
+      fail(m.common.error);
     } finally {
       setBusy(null);
     }
@@ -524,37 +593,35 @@ export default function ItemForm({
 
   return (
     <form onSubmit={save} noValidate className="grid gap-4">
-      {notice && (
-        <div
-          role={notice.tone === 'error' ? 'alert' : 'status'}
-          className={`flex items-start gap-3 rounded-2xl px-4 py-3 text-[0.95rem] font-semibold ${
-            notice.tone === 'error' ? 'bg-danger-soft text-danger' : 'bg-primary-soft text-primary'
-          }`}
-        >
-          {notice.tone === 'error' ? (
-            <CircleAlert size={20} aria-hidden="true" className="mt-0.5 shrink-0" />
-          ) : (
-            <CircleCheck size={20} aria-hidden="true" className="mt-0.5 shrink-0" />
-          )}
-          <p>
-            {notice.text}{' '}
-            {notice.href && (
-              <Link href={notice.href} className="underline underline-offset-2">
-                {text.view}
-              </Link>
-            )}
-          </p>
-        </div>
+      {initialFinals.length > 0 && (
+        <FinalPhotosField
+          ids={finals}
+          removed={removedFinals}
+          disabled={busy !== null}
+          onMove={moveFinal}
+          onRemove={removeFinal}
+          onRestore={restoreFinals}
+        />
+      )}
+
+      {listing && (
+        <Section id="listing-text" title={text.listing.title} intro={text.listing.intro}>
+          <div className="grid gap-5">
+            <ListingFields values={listing} errors={listingErrors} onChange={updateListing} />
+          </div>
+        </Section>
       )}
 
       <PhotoField
         photos={photos}
+        title={initialFinals.length > 0 || listing ? text.photos.yours : undefined}
         group={category.group}
         disabled={busy !== null}
         lockedNote={demo ? m.demo.noPhotos : undefined}
         onAdd={addPhotos}
         onRemove={removePhoto}
         onRetry={retryPhoto}
+        onMove={movePhoto}
       />
 
       <Section id="about" title={text.about.title}>

@@ -6,16 +6,13 @@ import { PenLine, Pencil } from 'lucide-react';
 import { useI18n } from '@/i18n/client';
 import { saveListing } from '@/lib/item-actions';
 import type { Comparable } from '@/lib/items';
-import {
-  validateListing,
-  type ListingErrors,
-  type ListingFormValues,
-  TITLE_LIMITS,
-} from '@/lib/listing';
+import { validateListing, type ListingErrors, type ListingFormValues } from '@/lib/listing';
 import CopyButton from './CopyButton';
-import { fieldError, ghostButton, hint, input, label, primaryButton } from './styles';
+import ListingFields from './ListingFields';
+import { ghostButton, primaryButton } from './styles';
 import { Block } from './Block';
 import { Spinner } from './Spinner';
+import { useToast } from './Toaster';
 
 export type ListingView = {
   title: string;
@@ -34,17 +31,19 @@ type Props = {
   draft: ListingFormValues;
   /** The owner's text for every listing, kept out of the description. */
   footer: string;
+  /** What to pick in KP's form, shown after the title: KP asks for it before the description. */
+  kpFields?: React.ReactNode;
 };
 
 /** The listing ready to copy, and its edit form; without one, the owner can write it here. */
-export default function ListingText({ itemId, listing, draft, footer }: Props) {
-  const { m, format, plural, price } = useI18n();
+export default function ListingText({ itemId, listing, draft, footer, kpFields }: Props) {
+  const { m, format, price } = useI18n();
   const router = useRouter();
+  const toast = useToast();
   const [editing, setEditing] = useState(false);
   const [values, setValues] = useState<ListingFormValues>(draft);
   const [errors, setErrors] = useState<ListingErrors>({});
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
   const text = m.listing.form;
 
   function open() {
@@ -59,7 +58,6 @@ export default function ListingText({ itemId, listing, draft, footer }: Props) {
         : draft,
     );
     setErrors({});
-    setFailed(false);
     setEditing(true);
   }
 
@@ -68,20 +66,22 @@ export default function ListingText({ itemId, listing, draft, footer }: Props) {
     const check = validateListing(values);
     if (check.errors) {
       setErrors(check.errors);
+      toast({ tone: 'error', text: m.toast.checkFields });
       return;
     }
     setBusy(true);
-    setFailed(false);
     try {
       const result = await saveListing(itemId, values);
       if (!result.ok) {
         setErrors(result.errors);
+        toast({ tone: 'error', text: m.toast.checkFields });
         return;
       }
       setEditing(false);
+      toast({ tone: 'success', text: m.toast.listingSaved });
       router.refresh();
     } catch {
-      setFailed(true);
+      toast({ tone: 'error', text: m.common.error });
     } finally {
       setBusy(false);
     }
@@ -107,6 +107,8 @@ export default function ListingText({ itemId, listing, draft, footer }: Props) {
             <p className="mt-1 text-[0.8rem] font-semibold text-muted">{m.listing.ownerEdited}</p>
           )}
         </Block>
+
+        {kpFields}
 
         <Block
           title={m.listing.price}
@@ -176,86 +178,13 @@ export default function ListingText({ itemId, listing, draft, footer }: Props) {
     );
   }
 
-  const fieldProps = (name: keyof ListingFormValues) => ({
-    id: `listing-${name}`,
-    value: values[name],
-    onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
-      setValues((current) => ({ ...current, [name]: event.target.value })),
-    'aria-invalid': errors[name] ? true : undefined,
-    'aria-describedby': errors[name] ? `listing-${name}-error` : undefined,
-  });
-  const error = (name: keyof ListingFormValues) =>
-    errors[name] ? (
-      <p id={`listing-${name}-error`} className={fieldError}>
-        {text.errors[errors[name]]}
-      </p>
-    ) : null;
-  const titleLength = values.title.trim().length;
-
   return (
     <form onSubmit={save} noValidate className="grid gap-5">
-      <div>
-        <div className="flex items-baseline justify-between gap-3">
-          <label htmlFor="listing-title" className={label}>
-            {text.title}
-          </label>
-          <span
-            className={`text-[0.8rem] font-semibold tabular-nums ${titleLength > TITLE_LIMITS.max ? 'text-danger' : 'text-muted'}`}
-          >
-            {plural(text.characters, titleLength)}
-          </span>
-        </div>
-        <input {...fieldProps('title')} autoComplete="off" className={input} />
-        <p className={hint}>{text.titleHint}</p>
-        {error('title')}
-      </div>
-
-      <div>
-        <label htmlFor="listing-description" className={label}>
-          {text.description}
-        </label>
-        <textarea {...fieldProps('description')} rows={10} className={`${input} resize-y`} />
-        <p className={hint}>{text.descriptionHint}</p>
-        {error('description')}
-      </div>
-
-      <div className="grid gap-5 sm:grid-cols-[12rem_1fr]">
-        <div>
-          <label htmlFor="listing-price" className={label}>
-            {text.price}
-          </label>
-          <div className="relative">
-            <input
-              {...fieldProps('price')}
-              inputMode="numeric"
-              autoComplete="off"
-              className={`${input} pr-14`}
-            />
-            <span className="pointer-events-none absolute top-1/2 right-4 -translate-y-1/2 text-[0.9rem] text-muted">
-              {m.common.currency}
-            </span>
-          </div>
-          {error('price')}
-        </div>
-        <div>
-          <label htmlFor="listing-kpCategory" className={label}>
-            {text.kpCategory}
-          </label>
-          <input
-            {...fieldProps('kpCategory')}
-            placeholder={text.kpCategoryPlaceholder}
-            autoComplete="off"
-            className={input}
-          />
-          {error('kpCategory')}
-        </div>
-      </div>
-
-      {failed && (
-        <p role="alert" className="text-[0.9rem] font-semibold text-danger">
-          {m.common.error}
-        </p>
-      )}
+      <ListingFields
+        values={values}
+        errors={errors}
+        onChange={(patch) => setValues((current) => ({ ...current, ...patch }))}
+      />
 
       <div className="flex flex-wrap gap-3">
         <button type="submit" disabled={busy} className={primaryButton}>

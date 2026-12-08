@@ -4,6 +4,7 @@ import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { APIError } from 'better-auth/api';
 import { auth } from './auth';
+import { setFlash } from './flash-cookie';
 import {
   clearSignInFailures,
   clientIp,
@@ -74,5 +75,6 @@ export async function verifyCode(_previous: CodeState, formData: FormData): Prom
 
 export async function signOut() {
   await auth.api.signOut({ headers: await headers() });
+  await setFlash('signedOut');
   redirect('/login');
 }

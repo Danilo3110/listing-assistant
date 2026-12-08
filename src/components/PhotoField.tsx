@@ -8,6 +8,8 @@ import type { PreparedPhoto, StagedPhoto } from '@/lib/prepare-photo';
 import { card, hint } from './styles';
 import { Spinner } from './Spinner';
 import { photoUrl } from './PhotoImg';
+import DragHandle, { draggingTile } from './DragHandle';
+import { useDragOrder } from './useDragOrder';
 
 /** New photos upload in the background once prepared; saving the item only registers them. */
 export type FormPhoto =
@@ -27,6 +29,8 @@ export type FormPhoto =
 
 type Props = {
   photos: FormPhoto[];
+  /** "Your photos" when the listing has photos of its own. */
+  title?: string;
   group: CategoryGroup;
   disabled: boolean;
   /** Why photos can't be added at all, e.g. in the demo account. */
@@ -34,6 +38,7 @@ type Props = {
   onAdd: (files: File[]) => void;
   onRemove: (key: string) => void;
   onRetry: (key: string) => void;
+  onMove: (from: number, to: number) => void;
 };
 
 function previewOf(photo: FormPhoto) {
@@ -43,17 +48,25 @@ function previewOf(photo: FormPhoto) {
 
 export default function PhotoField({
   photos,
+  title,
   group,
   disabled,
   lockedNote,
   onAdd,
   onRemove,
   onRetry,
+  onMove,
 }: Props) {
   const { m, format } = useI18n();
   const text = m.form.photos;
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
+  const [moved, setMoved] = useState('');
+  const order = useDragOrder(
+    photos.map((photo) => photo.key),
+    onMove,
+    (index) => setMoved(format(text.moved, { number: index + 1, count: photos.length })),
+  );
   const full = photos.length >= MAX_PHOTOS;
 
   function handleFiles(list: FileList | null) {
@@ -65,7 +78,7 @@ export default function PhotoField({
     <section aria-labelledby="photos-title" className={card}>
       <div className="mb-3 flex items-baseline justify-between gap-3">
         <h2 id="photos-title" className="text-lg">
-          {text.title}
+          {title ?? text.title}
         </h2>
         <span className="text-[0.88rem] font-semibold text-muted" aria-live="polite">
           {photos.length} / {MAX_PHOTOS}
@@ -109,6 +122,10 @@ export default function PhotoField({
         </span>
       </label>
 
+      {photos.length > 1 && <p className={hint}>{text.order}</p>}
+      <p aria-live="polite" className="sr-only">
+        {moved}
+      </p>
       {photos.length > 0 && (
         <ul className="mt-4 grid grid-cols-3 gap-2.5 sm:grid-cols-5">
           {photos.map((photo, index) => {
@@ -118,13 +135,17 @@ export default function PhotoField({
             return (
               <li
                 key={photo.key}
-                className="relative aspect-[3/4] overflow-hidden rounded-xl bg-sunken"
+                {...order.tileProps(photo.key)}
+                className={`relative aspect-[3/4] overflow-hidden rounded-xl bg-sunken transition-transform select-none ${
+                  order.dragging === photo.key ? draggingTile : ''
+                } ${photos.length > 1 ? 'cursor-grab' : ''}`}
               >
                 {src ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={src}
                     alt={format(text.alt, { number })}
+                    draggable={false}
                     className={`size-full object-cover transition ${state === 'uploading' ? 'opacity-70' : ''}`}
                   />
                 ) : state === 'error' ? (
@@ -182,9 +203,19 @@ export default function PhotoField({
                   </span>
                 )}
 
-                <span className="absolute top-1.5 left-1.5 rounded-full bg-black/60 px-2 text-[0.72rem] font-bold text-white">
-                  {number}
-                </span>
+                {photos.length > 1 ? (
+                  <DragHandle
+                    label={format(text.move, { number })}
+                    disabled={disabled}
+                    {...order.handleProps(photo.key)}
+                  >
+                    {number}
+                  </DragHandle>
+                ) : (
+                  <span className="absolute top-1.5 left-1.5 rounded-full bg-black/60 px-2 text-[0.72rem] font-bold text-white">
+                    {number}
+                  </span>
+                )}
                 <button
                   type="button"
                   onClick={() => onRemove(photo.key)}

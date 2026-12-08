@@ -7,6 +7,7 @@ import { confirmTwoFactor, startTwoFactor, turnOffTwoFactor } from '@/lib/two-fa
 import CopyButton from './CopyButton';
 import PasswordInput from './PasswordInput';
 import SubmitButton from './SubmitButton';
+import { useToast } from './Toaster';
 import {
   card,
   dangerButton,
@@ -27,6 +28,7 @@ export default function TwoFactorCard({ enabled }: { enabled: boolean }) {
   const [asking, setAsking] = useState(false);
   const [setup, setSetup] = useState<Setup | null>(null);
   const [error, setError] = useState<keyof typeof text.errors | 'failed' | null>(null);
+  const toast = useToast();
 
   /** A form action that reports a failed request instead of breaking the page. */
   const guarded = (action: (formData: FormData) => Promise<void>) => async (formData: FormData) => {
@@ -34,6 +36,7 @@ export default function TwoFactorCard({ enabled }: { enabled: boolean }) {
       await action(formData);
     } catch {
       setError('failed');
+      toast({ tone: 'error', text: m.common.error });
     }
   };
 
@@ -41,6 +44,7 @@ export default function TwoFactorCard({ enabled }: { enabled: boolean }) {
     const result = await startTwoFactor(formData);
     if (!result.ok) {
       setError('password');
+      toast({ tone: 'error', text: text.errors.password });
       return;
     }
     setSetup(result);
@@ -52,20 +56,24 @@ export default function TwoFactorCard({ enabled }: { enabled: boolean }) {
     const { ok } = await confirmTwoFactor(formData);
     if (!ok) {
       setError('code');
+      toast({ tone: 'error', text: text.errors.code });
       return;
     }
     setSetup(null);
     setError(null);
+    toast({ tone: 'success', text: m.toast.twoFactorOn });
   });
 
   const turnOff = guarded(async (formData) => {
     const { ok } = await turnOffTwoFactor(formData);
     if (!ok) {
       setError('password');
+      toast({ tone: 'error', text: text.errors.password });
       return;
     }
     setAsking(false);
     setError(null);
+    toast({ tone: 'success', text: m.toast.twoFactorOff });
   });
 
   function cancel() {

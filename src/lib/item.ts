@@ -224,6 +224,14 @@ export function statusAfterEdit(item: { status: ItemStatus; listingOutdated: boo
   return { status: item.status === 'READY' ? 'WAITING' : item.status, listingOutdated: true };
 }
 
+/** The owner's own listing text is current: a waiting item is ready, later statuses stay. */
+export function statusAfterListing(item: { status: ItemStatus }): {
+  status: ItemStatus;
+  listingOutdated: boolean;
+} {
+  return { status: item.status === 'WAITING' ? 'READY' : item.status, listingOutdated: false };
+}
+
 export function emptyFormValues(category: Category = 'JACKET'): ItemFormValues {
   return {
     name: '',

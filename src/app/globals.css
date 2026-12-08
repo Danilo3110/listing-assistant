@@ -39,12 +39,24 @@
   --color-blue-soft: #e5ecfa;
   --color-danger: #b4442c;
   --color-danger-soft: #fbe9e4;
+  /* Text and icons on a danger background, e.g. an error toast. */
+  --color-on-danger: #ffffff;
   /* Bars in the analytics charts: the brand green, stepped so it clears the chart checks on each
      theme (lightness band, chroma, 3:1 against the card). */
   --color-chart: #16805c;
 
   --shadow-soft: 0 18px 40px -26px rgb(25 29 27 / 0.4);
   --shadow-bar: 0 -10px 30px -18px rgb(25 29 27 / 0.35);
+  --shadow-toast: 0 14px 34px -12px rgb(25 29 27 / 0.5);
+
+  --animate-toast-in: toast-in 180ms ease-out;
+
+  @keyframes toast-in {
+    from {
+      opacity: 0;
+      transform: translateY(-0.5rem) scale(0.98);
+    }
+  }
 }
 
 /* next/font sets --font-manrope on <html>, so this has to be inline. */
@@ -78,9 +90,11 @@
     --color-blue-soft: #19243c;
     --color-danger: #f28a72;
     --color-danger-soft: #371b15;
+    --color-on-danger: #2b100a;
     --color-chart: #3fae84;
     --shadow-soft: 0 18px 40px -26px rgb(0 0 0 / 0.8);
     --shadow-bar: 0 -10px 30px -18px rgb(0 0 0 / 0.7);
+    --shadow-toast: 0 14px 34px -12px rgb(0 0 0 / 0.85);
   }
 }
 

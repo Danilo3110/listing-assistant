@@ -136,6 +136,18 @@ export default async function ItemPage({ params }: PageProps<'/items/[id]'>) {
     { label: m.listing.kp.delivery, value: delivery },
   ].filter((field) => field.value);
   const command = <strong>{m.items.command}</strong>;
+  const kpForm = kpFields.length > 0 && (
+    <Block title={m.listing.kp.title}>
+      <p className="mb-3 text-[0.85rem] text-muted">{m.listing.kp.hint}</p>
+      <dl className="grid gap-x-6 gap-y-2.5 rounded-xl bg-paper px-4 py-3 text-[0.95rem] sm:grid-cols-2">
+        {kpFields.map((field) => (
+          <Field key={field.label} label={field.label}>
+            {field.value}
+          </Field>
+        ))}
+      </dl>
+    </Block>
+  );
 
   return (
     <div className="mx-auto grid max-w-3xl gap-5">
@@ -214,20 +226,8 @@ export default async function ItemPage({ params }: PageProps<'/items/[id]'>) {
             kpCategory: kpCategory ?? '',
           }}
           footer={settings.footer}
+          kpFields={kpForm}
         />
-
-        {listing && kpFields.length > 0 && (
-          <Block title={m.listing.kp.title}>
-            <p className="mb-3 text-[0.85rem] text-muted">{m.listing.kp.hint}</p>
-            <dl className="grid gap-x-6 gap-y-2.5 rounded-xl bg-paper px-4 py-3 text-[0.95rem] sm:grid-cols-2">
-              {kpFields.map((field) => (
-                <Field key={field.label} label={field.label}>
-                  {field.value}
-                </Field>
-              ))}
-            </dl>
-          </Block>
-        )}
 
         {listing?.productUrl && (
           <Block title={m.listing.product}>

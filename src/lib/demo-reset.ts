@@ -35,7 +35,8 @@ type Sample = {
   added: number;
   listing?: { title: string; description: string; price: number; priceNote: string };
   /** [type, days before today, price]. */
-  events?: [EventType, number, number?][];
+  /** Type, days ago, price, and for a sale where it came from. */
+  events?: [EventType, number, number?, Platform?][];
   postings?: Platform[];
   /** Also create FINAL (listing) photos. */
   finals?: boolean;
@@ -98,7 +99,7 @@ const SAMPLES: Sample[] = [
     },
     events: [
       ['POSTED', 70, 6000],
-      ['SOLD', 61, 6000],
+      ['SOLD', 61, 6000, 'FACEBOOK'],
     ],
     postings: ['KUPUJEMPRODAJEM', 'FACEBOOK'],
     finals: true,
@@ -167,7 +168,7 @@ const SAMPLES: Sample[] = [
     measurements: { height: 46, width: 26, depth: 19, volume: 13 },
     features: ['laptopSleeve', 'reflective'],
     priceEstimate: 4500,
-    added: 15,
+    added: 24,
     listing: {
       title: 'Ranac 13 l sa džepom za laptop, zeleni',
       description:
@@ -175,7 +176,8 @@ const SAMPLES: Sample[] = [
       price: 4500,
       priceNote: 'Slični rančevi su od 3.500 do 5.500 din.',
     },
-    events: [['POSTED', 12, 4500]],
+    // Three weeks at one price: the demo shows a lower price suggested.
+    events: [['POSTED', 20, 4500]],
     postings: ['KUPUJEMPRODAJEM', 'FACEBOOK'],
     finals: true,
   },
@@ -372,10 +374,11 @@ async function replaceSamples(tx: Prisma.TransactionClient, userId: string, now:
   });
   await tx.item.deleteMany({ where: { userId } });
   for (const sample of SAMPLES) {
-    const events = (sample.events ?? []).map(([type, days, price]) => ({
+    const events = (sample.events ?? []).map(([type, days, price, platform]) => ({
       type,
       date: daysAgo(days),
       price: price ?? null,
+      platform: platform ?? null,
     }));
     const before = sample.listing ? 'READY' : 'WAITING';
     // Otherwise "listing written" and "last changed" would show the time of this reset: the

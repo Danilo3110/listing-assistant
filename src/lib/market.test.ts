@@ -157,6 +157,7 @@ describe('checkEvent', () => {
       type: 'POSTED',
       date: day('2026-12-01'),
       price: 8000,
+      platform: null,
       postings: [
         { platform: 'KUPUJEMPRODAJEM', url: 'https://kupujemprodajem.com/oglas/1' },
         { platform: 'FACEBOOK', url: null },
@@ -190,6 +191,7 @@ describe('checkEvent', () => {
       type: 'PRICE',
       date: day('2026-12-01'),
       price: 7000,
+      platform: null,
       postings: [],
     });
   });
@@ -202,6 +204,19 @@ describe('checkEvent', () => {
     expect(checkEvent({ type: 'SOLD', date: '2026-12-01', price: '-5' }, posted).error).toBe(
       'price',
     );
+  });
+
+  it('keeps where a sale came from, and only for a sale', () => {
+    const posted = context({ status: 'POSTED', events: [event('POSTED', '2026-11-20', 8000)] });
+    const sold = (platform: string) =>
+      checkEvent({ type: 'SOLD', date: '2026-12-01', price: '7000', platform }, posted);
+    expect(sold('FACEBOOK').data?.platform).toBe('FACEBOOK');
+    expect(sold('').data?.platform).toBeNull();
+    expect(sold('EBAY').error).toBe('unknown');
+    expect(
+      checkEvent({ type: 'PRICE', date: '2026-12-01', price: '7000', platform: 'FACEBOOK' }, posted)
+        .data?.platform,
+    ).toBeNull();
   });
 
   it('refuses links that aren’t web addresses', () => {

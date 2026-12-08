@@ -555,3 +555,20 @@ export const STATUS_TONES: Record<ItemStatus, StatusTone> = {
 };
 
 export const STATUS_KEYS = Object.keys(STATUS_TONES) as [ItemStatus, ...ItemStatus[]];
+
+/** The three stages the list is filtered by: getting it ready, on sale, and done with. */
+export const STATUS_GROUPS = {
+  prep: ['WAITING', 'READY'],
+  selling: ['POSTED', 'PAUSED'],
+  done: ['SOLD', 'REMOVED'],
+} as const satisfies Record<string, readonly ItemStatus[]>;
+
+export type StatusGroup = keyof typeof STATUS_GROUPS;
+
+export const GROUP_KEYS = Object.keys(STATUS_GROUPS) as [StatusGroup, ...StatusGroup[]];
+
+export function groupOf(status: ItemStatus): StatusGroup {
+  return GROUP_KEYS.find((group) =>
+    (STATUS_GROUPS[group] as readonly ItemStatus[]).includes(status),
+  )!;
+}

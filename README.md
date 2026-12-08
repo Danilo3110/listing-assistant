@@ -34,6 +34,16 @@ The demo account in English. Listings stay in Serbian: they're written for KP's 
 
 ![Analytics in the dark theme: earnings by month and the main numbers](docs/screenshots/analytics.webp)
 
+## Using it
+
+Every item goes through three steps, and the items list is split the same way: **Getting ready**, **On sale** and **Done**.
+
+1. **Get it ready.** Photograph the item and its labels, add the measurements and the lowest price you'd accept. The listing is then written for you (see below), or you write it yourself on the item's page.
+2. **Post it.** The item's page walks you through KP's form in its own order: photos, title, the form fields, price, description. Each "Copy" ticks its step, and at the end you paste the ad's link.
+3. **Sell it.** After two weeks without a sale the app suggests a lower price. When the item sells, you record for how much and where, and Analytics shows what sells best and where.
+
+The top of the items list says what to do next: listings to post, items due for a lower price and items still waiting for a listing. The same three steps are explained in the app, at the bottom of Settings.
+
 ## How it works
 
 ```
@@ -80,12 +90,16 @@ The agent only processes the owner's items. Invited users, and the demo, write t
 - The price note and the comparable KP listings the price is based on.
 - Edited photos in listing order with the cover marked, downloadable one by one or as a zip. Edit changes their order or removes one without processing the item again.
 - You can write the listing yourself or edit the suggested one, on the item page or in Edit together with the item. Processing the item again keeps your wording.
+- "Post it on KP, step by step": while an item's listing is ready, its page is a checklist in KP's order – photos, title, the form values, price, description and footer – with a progress bar. Copying a block ticks its step, and the description and the footer are copied together, because KP has one field for both. The ticks are kept on the device until the item is posted. The last step takes the ad's link and records the posting.
 
 ### Sales tracking
 
-- Statuses that follow an item through the market: waiting, listing ready, on sale, paused, taken down and sold.
+- Statuses that follow an item through the market: waiting, listing ready, on sale, paused, taken down and sold, filtered in three groups: getting ready, on sale and done.
 - Record each step with the day it happened (today by default, any earlier day allowed): posted, price changed, paused, back on sale, taken down, sold.
+- The item page puts first what its status needs: the listing while it's being prepared and posted, the sales panel once it's on the market. For a sold or taken-down item the listing folds away.
 - A price cut is a price change, kept in the item's history: the list shows the current price with the first one struck through.
+- After 14 days on sale at one price, the app suggests a price about 10 % lower, rounded to a step that suits the price (100, 500 or 1,000 dinars) and never below the lowest price you'd accept. One tap opens the price form with it filled in, along with a reminder and a link to change the price in the ad itself.
+- When an item sells you can record where: KP, Facebook, Instagram or elsewhere. With only one place listed, it's chosen for you.
 - Where it's listed – KP, Facebook, Instagram or elsewhere – each with a link to the ad.
 - Days on sale, counted without the days the ad was paused or taken down.
 - A history of every step, and undo for the last one.
@@ -100,11 +114,14 @@ The agent only processes the owner's items. Invited users, and the demo, write t
 
 ### Analytics
 
-- Earnings per month for the last year, with the best month marked, a value on hover or focus and a table view of the same numbers.
+- A period for everything on the page: all time, this year or the last 12 months.
+- Earnings per month, with the best month marked, a value on hover or focus and a table view of the same numbers.
 - Totals: earned, items sold, the average sale price, and what's on sale now and for how much.
-- Time to sell: the average and median days on sale, and the items that have been on sale longest.
+- On sale, longest first, with the suggested lower price one tap away.
+- Time to sell: the average and median days on sale, split into items sold at their first price and items sold after a price cut, and how many of the items posted in the period have sold.
 - Discounts: how far the final price was from the first asking price, how often you lowered it, and how much of what it cost new you got back.
-- All of it broken down by kind of item.
+- By place: how many items were posted and sold on KP, Facebook and Instagram, what they earned and how fast they sold.
+- By kind of item: sales, earnings, days to sell and the discount.
 
 ### Accounts
 
@@ -157,6 +174,8 @@ Saving the item sends only the keys. The server checks that each key is a valid 
 ### Sales history as events
 
 An item's market life is a list of dated events: posted, price, paused, resumed, removed, sold. The status, the current and first price, the days on sale and the sale itself are all worked out from that list (`src/lib/market.ts`), so they can't disagree with each other. A new event is checked against the item's current status, has to be dated between the last event and today, and a price change has to change the price. Undo deletes the last event and works everything out again. Dates are calendar days in Serbia, stored at midnight UTC, so a sale recorded late in the evening lands on the right day.
+
+A sale can carry the place where the buyer found the item. Analytics uses it, or the only place the item was listed when it's missing, and counts the rest as unknown. The lower price suggestion (`src/lib/pricing.ts`) is worked out from the same events: the days on sale since the last price change or the posting, without pauses.
 
 ### Analytics
 
@@ -258,8 +277,9 @@ src/
     api/photos/        serves a photo (signed Blob link or local file)
     api/agent/         the token-protected API for the processing script
     api/auth/          Better Auth, reduced to reading and ending the session
-  components/          ItemForm, PhotoField, ListingText, CopyButton, MarketPanel, MonthChart,
-                       UsersPanel, JoinForm, Preferences (language and theme) and smaller pieces
+  components/          ItemForm, PhotoField, ListingText, CopyButton, PostGuide, MarketPanel,
+                       MonthChart, HowItWorks, UsersPanel, JoinForm, Preferences (language and
+                       theme) and smaller pieces
   i18n/
     config.ts          languages, themes, Accept-Language parsing
     messages/          sr.ts (source) and en.ts (typed from it)
@@ -273,6 +293,7 @@ src/
     market.ts          sales events: allowed steps, status, prices and days on sale
     market-actions.ts  Server Actions: record or undo a step, places and links
     analytics.ts       the numbers on the analytics page
+    pricing.ts         days at the current price and the lower price suggestion
     invites.ts         invitation and new-password tokens
     invite-actions.ts  Server Actions: create links, join, set a new password
     demo-reset.ts      the demo account's samples, restored by the owner
@@ -292,7 +313,7 @@ src/
   **/*.test.ts         Vitest tests, next to the code they test
 ```
 
-Tests cover validation, the sales rules and analytics, the sign-in limit, storage limits and freeing space, invitation tokens, upload keys, the upload queue, price and size parsing, image type detection, the agent token, the photo geometry, the translator and the Server Actions (with a mocked database). GitHub Actions runs lint, type check, tests and a production build on every push.
+Tests cover validation, the sales rules, price suggestions and analytics, the sign-in limit, storage limits and freeing space, invitation tokens, upload keys, the upload queue, price and size parsing, image type detection, the agent token, the photo geometry, the translator and the Server Actions (with a mocked database). GitHub Actions runs lint, type check, tests and a production build on every push.
 
 ## License
 

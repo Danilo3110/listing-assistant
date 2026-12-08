@@ -1,14 +1,24 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Camera, ImageOff, MessageSquareText, Plus } from 'lucide-react';
+import {
+  Camera,
+  ChevronRight,
+  ImageOff,
+  MessageSquareText,
+  Plus,
+  Send,
+  Tag,
+  type LucideIcon,
+} from 'lucide-react';
+import HowItWorks from '@/components/HowItWorks';
 import PhotoImg from '@/components/PhotoImg';
 import StatusBadge from '@/components/StatusBadge';
 import { primaryButton } from '@/components/styles';
-import type { ItemStatus } from '@/generated/prisma/enums';
 import { getI18n } from '@/i18n/server';
-import { STATUS_KEYS } from '@/lib/catalog';
-import { getItemList, getStats, isStatus } from '@/lib/items';
+import { GROUP_KEYS, STATUS_GROUPS, groupOf, type StatusGroup } from '@/lib/catalog';
+import { getItemList, isGroup, isStatus } from '@/lib/items';
 import { currentPrice, daysOnSale, firstPrice, statusSince, today } from '@/lib/market';
+import { suggestCut } from '@/lib/pricing';
 import { requireUser } from '@/lib/session';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -17,19 +27,19 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 function FilterLink({
-  status,
+  group,
   label,
   active,
   count,
 }: {
-  status?: ItemStatus;
+  group?: StatusGroup;
   label: string;
   active: boolean;
   count: number;
 }) {
   return (
     <Link
-      href={status ? `/items?status=${status}` : '/items'}
+      href={group ? `/items?group=${group}` : '/items'}
       aria-current={active ? 'page' : undefined}
       className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full border-[1.5px] border-line-strong bg-surface px-4 text-[0.9rem] font-bold transition hover:border-primary aria-[current=page]:border-ink aria-[current=page]:bg-ink aria-[current=page]:text-paper"
     >
@@ -39,26 +49,130 @@ function FilterLink({
   );
 }
 
+const TASK_TONES = {
+  post: 'bg-primary-soft text-primary',
+  cut: 'bg-accent-soft text-accent',
+  waiting: 'bg-amber-soft text-amber',
+} as const;
+
+/** One kind of thing to do now, with the first few items it's for. */
+function Task({
+  tone,
+  icon: Icon,
+  title,
+  hint,
+  rows,
+  more,
+}: {
+  tone: keyof typeof TASK_TONES;
+  icon: LucideIcon;
+  title: string;
+  hint: React.ReactNode;
+  rows: { id: number; href: string; title: string; note?: string }[];
+  more?: { href: string; label: string };
+}) {
+  return (
+    <div className="grid min-w-0 content-start gap-2.5 rounded-[18px] border border-line bg-surface p-4">
+      <div className="flex items-start gap-3">
+        <span
+          className={`grid size-9 shrink-0 place-items-center rounded-full ${TASK_TONES[tone]}`}
+        >
+          <Icon size={18} aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+          <h3 className="text-[1rem]">{title}</h3>
+          <p className="text-[0.85rem] leading-snug text-muted">{hint}</p>
+        </div>
+      </div>
+      <ul className="grid">
+        {rows.map((row) => (
+          <li key={row.id} className="border-t border-line first:border-t-0">
+            <Link
+              href={row.href}
+              className="flex min-h-11 items-center gap-2 py-1.5 font-semibold transition hover:text-primary"
+            >
+              <span className="min-w-0 flex-1">
+                <span className="line-clamp-1 break-words">{row.title}</span>
+                {row.note && (
+                  <span className="block text-[0.82rem] font-normal text-muted">{row.note}</span>
+                )}
+              </span>
+              <ChevronRight size={17} aria-hidden="true" className="shrink-0 text-muted" />
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {more && (
+        <Link
+          href={more.href}
+          className="justify-self-start text-[0.88rem] font-bold text-primary underline-offset-2 hover:underline"
+        >
+          {more.label}
+        </Link>
+      )}
+    </div>
+  );
+}
+
+/** Rows shown per task; the rest are behind a link to the filtered list. */
+const TASK_ROWS = 3;
+
 export default async function ItemsPage({ searchParams }: PageProps<'/items'>) {
-  const { status: param } = await searchParams;
-  const status = isStatus(param) ? param : undefined;
-  const [items, stats, { m, plural, price, rich, format, shortDate, dateTime }, user] =
-    await Promise.all([getItemList(status), getStats(), getI18n(), requireUser()]);
+  const params = await searchParams;
+  const status = isStatus(params.status) ? params.status : undefined;
+  const group = status ? groupOf(status) : isGroup(params.group) ? params.group : undefined;
+  const [all, { m, plural, price, rich, format, shortDate, dateTime }, user] = await Promise.all([
+    getItemList(),
+    getI18n(),
+    requireUser(),
+  ]);
   const day = today();
-  const waiting = stats.counts.WAITING;
+  const titleOf = (item: (typeof all)[number]) =>
+    item.listing?.title || item.name || m.categories[item.category];
+
+  const counts = Object.fromEntries(
+    GROUP_KEYS.map((key) => [
+      key,
+      all.filter((item) => (STATUS_GROUPS[key] as readonly string[]).includes(item.status)).length,
+    ]),
+  ) as Record<StatusGroup, number>;
+  const earned = all.reduce((sum, item) => sum + (item.soldPrice ?? 0), 0);
   const summary = [
-    plural(m.items.count, stats.total),
-    stats.earned > 0 && format(m.items.earned, { amount: price(stats.earned) }),
+    plural(m.items.count, all.length),
+    earned > 0 && format(m.items.earned, { amount: price(earned) }),
   ]
     .filter(Boolean)
     .join(' · ');
+
+  const items = all.filter((item) =>
+    status
+      ? item.status === status
+      : group
+        ? (STATUS_GROUPS[group] as readonly string[]).includes(item.status)
+        : true,
+  );
+
+  // What to do now: post what's written, lower what isn't selling, and process what's new.
+  const toPost = all.filter((item) => item.status === 'READY');
+  const toCut = all
+    .flatMap((item) => {
+      const cut = suggestCut({ ...item, listingPrice: item.listing?.price ?? null }, day);
+      return cut ? [{ item, cut }] : [];
+    })
+    .sort((a, b) => b.cut.days - a.cut.days);
+  const waiting = all.filter((item) => item.status === 'WAITING');
+  const showTasks = !group && (toPost.length > 0 || toCut.length > 0 || waiting.length > 0);
+  const moreLink = (count: number, href: string) =>
+    count > TASK_ROWS
+      ? { href, label: format(m.todo.more, { count: count - TASK_ROWS }) }
+      : undefined;
 
   return (
     <>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-[1.7rem]">{m.items.title}</h1>
-          <p className="mt-1 text-muted">{stats.total === 0 ? m.items.none : summary}</p>
+          <p className="mt-1 text-muted">{all.length === 0 ? m.items.none : summary}</p>
         </div>
         <Link href="/items/new" className={`${primaryButton} max-lg:hidden`}>
           <Plus size={18} aria-hidden="true" />
@@ -66,49 +180,115 @@ export default async function ItemsPage({ searchParams }: PageProps<'/items'>) {
         </Link>
       </div>
 
-      {waiting > 0 && (
-        <div className="mt-5 flex items-start gap-3 rounded-2xl border border-amber/20 bg-amber-soft px-4 py-3.5 text-amber">
-          <MessageSquareText size={20} aria-hidden="true" className="mt-0.5 shrink-0" />
-          <p className="text-[0.95rem]">
-            <strong>{plural(m.items.waiting, waiting)}</strong>{' '}
-            {user.role === 'owner'
-              ? rich(m.items.waitingHelp, { command: <strong>{m.items.command}</strong> })
-              : m.items.waitingHelpSelf}
-          </p>
+      {user.role === 'demo' && all.length > 0 && (
+        <div className="mt-5">
+          <HowItWorks collapsed />
         </div>
       )}
 
-      {stats.total > 0 && (
-        <nav aria-label={m.items.filters} className="-mx-4 mt-5 overflow-x-auto px-4">
+      {showTasks && (
+        <section aria-labelledby="todo-title" className="mt-5 grid gap-3">
+          <h2 id="todo-title" className="text-lg">
+            {m.todo.title}
+          </h2>
+          <div className="grid gap-3 lg:grid-cols-[repeat(auto-fit,minmax(0,1fr))]">
+            {toPost.length > 0 && (
+              <Task
+                tone="post"
+                icon={Send}
+                title={format(m.todo.post, { count: toPost.length })}
+                hint={m.todo.postHint}
+                rows={toPost.slice(0, TASK_ROWS).map((item) => ({
+                  id: item.id,
+                  href: `/items/${item.id}`,
+                  title: titleOf(item),
+                  note: item.listing ? price(item.listing.price) : undefined,
+                }))}
+                more={moreLink(toPost.length, '/items?status=READY')}
+              />
+            )}
+            {toCut.length > 0 && (
+              <Task
+                tone="cut"
+                icon={Tag}
+                title={format(m.todo.cut, { count: toCut.length })}
+                hint={m.todo.cutHint}
+                rows={toCut.slice(0, TASK_ROWS).map(({ item, cut }) => ({
+                  id: item.id,
+                  href: `/items/${item.id}?step=cut`,
+                  title: titleOf(item),
+                  note: format(m.todo.cutNote, {
+                    days: plural(m.market.days, cut.days),
+                    from: price(currentPrice(item.events, item.listing?.price ?? null) ?? 0),
+                    to: price(cut.price),
+                  }),
+                }))}
+                more={moreLink(toCut.length, '/items?group=selling')}
+              />
+            )}
+            {waiting.length > 0 && (
+              <Task
+                tone="waiting"
+                icon={MessageSquareText}
+                title={format(m.todo.waiting, { count: waiting.length })}
+                hint={
+                  user.role === 'owner'
+                    ? rich(m.todo.waitingHint, { command: <strong>{m.items.command}</strong> })
+                    : m.todo.waitingHintSelf
+                }
+                rows={waiting.slice(0, TASK_ROWS).map((item) => ({
+                  id: item.id,
+                  href: `/items/${item.id}`,
+                  title: titleOf(item),
+                  note: item.listingOutdated ? m.todo.outdated : undefined,
+                }))}
+                more={moreLink(waiting.length, '/items?status=WAITING')}
+              />
+            )}
+          </div>
+        </section>
+      )}
+
+      {all.length > 0 && (
+        <nav aria-label={m.items.filters} className="-mx-4 mt-6 overflow-x-auto px-4">
           <div className="flex gap-2 pb-1">
-            <FilterLink label={m.items.all} active={!status} count={stats.total} />
-            {STATUS_KEYS.map((key) => (
+            <FilterLink label={m.items.all} active={!group} count={all.length} />
+            {GROUP_KEYS.map((key) => (
               <FilterLink
                 key={key}
-                status={key}
-                label={m.statuses[key]}
-                active={status === key}
-                count={stats.counts[key]}
+                group={key}
+                label={m.items.groups[key]}
+                active={group === key}
+                count={counts[key]}
               />
             ))}
           </div>
         </nav>
       )}
+      {status && group && (
+        <p className="mt-3 text-[0.92rem] text-muted">
+          {format(m.items.only, { status: m.statuses[status] })}{' '}
+          <Link
+            href={`/items?group=${group}`}
+            className="font-bold text-primary underline-offset-2 hover:underline"
+          >
+            {format(m.items.showGroup, { group: m.items.groups[group] })}
+          </Link>
+        </p>
+      )}
 
-      {items.length === 0 ? (
+      {all.length === 0 ? (
+        <div className="mt-6 grid gap-5">
+          <HowItWorks />
+          <Link href="/items/new" className={`${primaryButton} justify-self-start`}>
+            <Plus size={18} aria-hidden="true" />
+            {m.items.addFirst}
+          </Link>
+        </div>
+      ) : items.length === 0 ? (
         <div className="mt-8 grid place-items-center rounded-[18px] border border-dashed border-line-strong px-6 py-14 text-center">
-          <p className="text-lg font-bold">
-            {stats.total === 0 ? m.items.emptyTitle : m.items.emptyFilterTitle}
-          </p>
-          <p className="mt-1 max-w-sm text-muted">
-            {stats.total === 0 ? m.items.emptyText : m.items.emptyFilterText}
-          </p>
-          {stats.total === 0 && (
-            <Link href="/items/new" className={`${primaryButton} mt-5`}>
-              <Plus size={18} aria-hidden="true" />
-              {m.items.addFirst}
-            </Link>
-          )}
+          <p className="text-lg font-bold">{m.items.emptyFilterTitle}</p>
+          <p className="mt-1 max-w-sm text-muted">{m.items.emptyFilterText}</p>
         </div>
       ) : (
         <ul className="mt-5 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">

@@ -1,5 +1,13 @@
-import type { Category, ItemStatus } from '@/generated/prisma/enums';
-import { currentPrice, daysOnSale, firstPrice, type MarketEvent } from './market';
+import type { Category, ItemStatus, Platform } from '@/generated/prisma/enums';
+import {
+  currentPrice,
+  daysOnSale,
+  firstDate,
+  firstPrice,
+  PLATFORM_KEYS,
+  type MarketEvent,
+} from './market';
+import { suggestCut } from './pricing';
 
 // Sales analytics from market events. Pure, so it's tested without a database.
 
@@ -10,7 +18,11 @@ export type AnalyticsItem = {
   status: ItemStatus;
   originalPrice: number | null;
   listingPrice: number | null;
-  events: MarketEvent[];
+  minPrice: number | null;
+  /** A SOLD event may say where the buyer came from. */
+  events: (MarketEvent & { platform?: Platform | null })[];
+  /** Where it was posted. */
+  postings: Platform[];
 };
 
 export type MonthTotal = { month: string; earned: number; count: number };
@@ -23,12 +35,33 @@ export type CategoryTotal = {
   avgDiscount: number | null;
 };
 
+export type PlatformTotal = {
+  platform: Platform;
+  posted: number;
+  sold: number;
+  earned: number;
+  avgDays: number | null;
+};
+
+/** The sales counted: everything, this calendar year, or the last 12 months. */
+export const PERIODS = ['all', 'year', '12m'] as const;
+
+export type Period = (typeof PERIODS)[number];
+
+export function isPeriod(value: unknown): value is Period {
+  return PERIODS.includes(value as Period);
+}
+
 type Sale = {
   item: AnalyticsItem;
   price: number | null;
+  date: Date;
   month: string;
   days: number | null;
   first: number | null;
+  /** The price was lowered before it sold. */
+  cut: boolean;
+  platform: Platform | null;
 };
 
 const MONTHS = 12;
@@ -49,6 +82,10 @@ function discount(sale: Sale) {
   return Math.max(0, (sale.first - sale.price) / sale.first);
 }
 
+const daysOf = (sales: Sale[]) => sales.flatMap((sale) => (sale.days === null ? [] : [sale.days]));
+
+const earnedBy = (sales: Sale[]) => sales.reduce((sum, sale) => sum + (sale.price ?? 0), 0);
+
 /** "2026-12" for each of the last `count` months up to the month of `today`, oldest first. */
 export function lastMonths(today: Date, count = MONTHS) {
   return Array.from({ length: count }, (_, index) => {
@@ -57,6 +94,31 @@ export function lastMonths(today: Date, count = MONTHS) {
     );
     return date.toISOString().slice(0, 7);
   });
+}
+
+/** The first day the period counts, or null for everything. */
+export function periodStart(period: Period, today: Date) {
+  if (period === 'all') return null;
+  const year = today.getUTCFullYear();
+  return period === 'year'
+    ? new Date(Date.UTC(year, 0, 1))
+    : new Date(Date.UTC(year, today.getUTCMonth() - (MONTHS - 1), 1));
+}
+
+/** The chart's months: the period's, and at least a year for everything. */
+function chartMonths(period: Period, today: Date, sales: Sale[]) {
+  if (period === '12m') return lastMonths(today);
+  if (period === 'year') return lastMonths(today, today.getUTCMonth() + 1);
+  const oldest = sales.reduce<Date>(
+    (found, sale) => (sale.date < found ? sale.date : found),
+    today,
+  );
+  const span =
+    (today.getUTCFullYear() - oldest.getUTCFullYear()) * 12 +
+    today.getUTCMonth() -
+    oldest.getUTCMonth() +
+    1;
+  return lastMonths(today, Math.max(MONTHS, span));
 }
 
 /** About four round ticks (1, 2, 2.5, 5 × 10ⁿ) from 0 up to at least `max`. */
@@ -69,22 +131,29 @@ export function niceTicks(max: number) {
   return Array.from({ length: count + 1 }, (_, index) => index * step);
 }
 
-export function computeAnalytics(items: AnalyticsItem[], today: Date) {
+export function computeAnalytics(items: AnalyticsItem[], today: Date, period: Period = 'all') {
+  const start = periodStart(period, today);
+  const inPeriod = (date: Date | null) => date !== null && (!start || date >= start);
+
   const sales: Sale[] = items.flatMap((item) => {
     const sold = item.events.find((event) => event.type === 'SOLD');
-    if (!sold) return [];
+    if (!sold || !inPeriod(sold.date)) return [];
     return [
       {
         item,
         price: sold.price,
+        date: sold.date,
         month: sold.date.toISOString().slice(0, 7),
         days: daysOnSale(item.events, today),
         first: firstPrice(item.events, item.listingPrice),
+        cut: item.events.some((event) => event.type === 'PRICE' && event.date <= sold.date),
+        // Without an answer, the only place it was posted is where it sold.
+        platform: sold.platform ?? (item.postings.length === 1 ? item.postings[0] : null),
       },
     ];
   });
   const priced = sales.filter((sale) => sale.price !== null);
-  const earned = priced.reduce((sum, sale) => sum + (sale.price ?? 0), 0);
+  const earned = earnedBy(priced);
 
   const onSale = items
     .filter((item) => item.status === 'POSTED')
@@ -93,18 +162,15 @@ export function computeAnalytics(items: AnalyticsItem[], today: Date) {
       title: item.title,
       days: daysOnSale(item.events, today) ?? 0,
       price: currentPrice(item.events, item.listingPrice),
+      cut: suggestCut(item, today),
     }));
 
-  const months: MonthTotal[] = lastMonths(today).map((month) => {
-    const inMonth = priced.filter((sale) => sale.month === month);
-    return {
-      month,
-      earned: inMonth.reduce((sum, sale) => sum + (sale.price ?? 0), 0),
-      count: sales.filter((sale) => sale.month === month).length,
-    };
+  const months: MonthTotal[] = chartMonths(period, today, sales).map((month) => {
+    const inMonth = sales.filter((sale) => sale.month === month);
+    return { month, earned: earnedBy(inMonth), count: inMonth.length };
   });
 
-  const days = sales.flatMap((sale) => (sale.days === null ? [] : [sale.days]));
+  const days = daysOf(sales);
   const discounts = sales.flatMap((sale) => {
     const value = discount(sale);
     return value === null ? [] : [value];
@@ -113,6 +179,11 @@ export function computeAnalytics(items: AnalyticsItem[], today: Date) {
   const withOriginal = priced.filter((sale) => sale.item.originalPrice);
   const paidNew = withOriginal.reduce((sum, sale) => sum + (sale.item.originalPrice ?? 0), 0);
 
+  // Sell-through: of what went on sale in the period, how much has sold by now.
+  const posted = items.filter((item) => inPeriod(firstDate(item.events, 'POSTED')));
+  const cutSales = sales.filter((sale) => sale.cut);
+  const fullSales = sales.filter((sale) => !sale.cut);
+
   const categories = new Map<Category, Sale[]>();
   for (const sale of sales) {
     categories.set(sale.item.category, [...(categories.get(sale.item.category) ?? []), sale]);
@@ -120,8 +191,8 @@ export function computeAnalytics(items: AnalyticsItem[], today: Date) {
   const byCategory: CategoryTotal[] = [...categories].map(([category, list]) => ({
     category,
     sold: list.length,
-    earned: list.reduce((sum, sale) => sum + (sale.price ?? 0), 0),
-    avgDays: average(list.flatMap((sale) => (sale.days === null ? [] : [sale.days]))),
+    earned: earnedBy(list),
+    avgDays: average(daysOf(list)),
     avgDiscount: average(
       list.flatMap((sale) => {
         const value = discount(sale);
@@ -131,7 +202,19 @@ export function computeAnalytics(items: AnalyticsItem[], today: Date) {
   }));
   byCategory.sort((a, b) => b.earned - a.earned || b.sold - a.sold);
 
+  const byPlatform: PlatformTotal[] = PLATFORM_KEYS.map((platform) => {
+    const list = sales.filter((sale) => sale.platform === platform);
+    return {
+      platform,
+      posted: posted.filter((item) => item.postings.includes(platform)).length,
+      sold: list.length,
+      earned: earnedBy(list),
+      avgDays: average(daysOf(list)),
+    };
+  }).filter((row) => row.posted > 0 || row.sold > 0);
+
   return {
+    period,
     earned,
     soldCount: sales.length,
     avgPrice: priced.length > 0 ? earned / priced.length : null,
@@ -141,6 +224,10 @@ export function computeAnalytics(items: AnalyticsItem[], today: Date) {
     avgDays: average(days),
     medianDays: median(days),
     longest: [...onSale].sort((a, b) => b.days - a.days).slice(0, 5),
+    postedCount: posted.length,
+    postedSold: posted.filter((item) => item.status === 'SOLD').length,
+    fullPrice: { count: fullSales.length, avgDays: average(daysOf(fullSales)) },
+    afterCut: { count: cutSales.length, avgDays: average(daysOf(cutSales)) },
     avgDiscount: average(discounts),
     discountedShare:
       discounts.length > 0
@@ -148,9 +235,10 @@ export function computeAnalytics(items: AnalyticsItem[], today: Date) {
         : null,
     avgFirst: average(compared.map((sale) => sale.first ?? 0)),
     avgSold: average(compared.map((sale) => sale.price ?? 0)),
-    recovered:
-      paidNew > 0 ? withOriginal.reduce((sum, s) => sum + (s.price ?? 0), 0) / paidNew : null,
+    recovered: paidNew > 0 ? earnedBy(withOriginal) / paidNew : null,
     byCategory,
+    byPlatform,
+    unknownPlatform: sales.filter((sale) => sale.platform === null).length,
   };
 }
 

@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { computeAnalytics, lastMonths, niceTicks, type AnalyticsItem } from './analytics';
+import type { Platform } from '@/generated/prisma/enums';
 import type { MarketEvent } from './market';
 
 const day = (value: string) => new Date(`${value}T00:00:00Z`);
 const TODAY = day('2026-12-05');
 
-type Step = [MarketEvent['type'], string, number?];
+type Step = [MarketEvent['type'], string, number?, Platform?];
 
 function item(
   id: number,
@@ -19,8 +20,15 @@ function item(
     status: 'READY',
     originalPrice: null,
     listingPrice: null,
+    minPrice: null,
+    postings: ['KUPUJEMPRODAJEM'],
     ...rest,
-    events: events.map(([type, date, price]) => ({ type, date: day(date), price: price ?? null })),
+    events: events.map(([type, date, price, platform]) => ({
+      type,
+      date: day(date),
+      price: price ?? null,
+      platform: platform ?? null,
+    })),
   };
 }
 
@@ -37,9 +45,10 @@ const ITEMS = [
   item(2, {
     status: 'SOLD',
     category: 'SNEAKERS',
+    postings: ['KUPUJEMPRODAJEM', 'FACEBOOK'],
     events: [
       ['POSTED', '2026-09-01', 6000],
-      ['SOLD', '2026-09-05', 6000],
+      ['SOLD', '2026-09-05', 6000, 'FACEBOOK'],
     ],
   }),
   item(3, { status: 'POSTED', listingPrice: 4500, events: [['POSTED', '2026-11-25', 4500]] }),
@@ -73,7 +82,7 @@ describe('computeAnalytics', () => {
   it('measures the time to sell and lists what has been on sale longest', () => {
     expect(data.avgDays).toBe(12); // 20 and 4 days
     expect(data.medianDays).toBe(12);
-    expect(data.longest).toEqual([{ id: 3, title: 'Stvar 3', days: 10, price: 4500 }]);
+    expect(data.longest).toEqual([{ id: 3, title: 'Stvar 3', days: 10, price: 4500, cut: null }]);
   });
 
   it('works out the discounts against the first asking price', () => {
@@ -89,6 +98,46 @@ describe('computeAnalytics', () => {
       { category: 'JACKET', sold: 1, earned: 8000, avgDays: 20, avgDiscount: 0.2 },
       { category: 'SNEAKERS', sold: 1, earned: 6000, avgDays: 4, avgDiscount: 0 },
     ]);
+  });
+
+  it('tells how much of what was posted sold, and whether it took a lower price', () => {
+    expect(data).toMatchObject({ postedCount: 3, postedSold: 2 });
+    expect(data.fullPrice).toEqual({ count: 1, avgDays: 4 });
+    expect(data.afterCut).toEqual({ count: 1, avgDays: 20 });
+  });
+
+  it('splits the sales by where they came from', () => {
+    expect(data.byPlatform).toEqual([
+      { platform: 'KUPUJEMPRODAJEM', posted: 3, sold: 1, earned: 8000, avgDays: 20 },
+      { platform: 'FACEBOOK', posted: 1, sold: 1, earned: 6000, avgDays: 4 },
+    ]);
+    expect(data.unknownPlatform).toBe(0);
+  });
+
+  it('suggests a lower price for what has sat at one price too long', () => {
+    const stale = computeAnalytics(
+      [item(6, { status: 'POSTED', minPrice: 4200, events: [['POSTED', '2026-11-01', 5000]] })],
+      TODAY,
+    );
+    expect(stale.longest[0].cut).toEqual({ price: 4500, days: 34 });
+  });
+
+  it('counts only the sales of the chosen period', () => {
+    const older = item(7, {
+      status: 'SOLD',
+      events: [
+        ['POSTED', '2025-03-01', 5000],
+        ['SOLD', '2025-03-10', 5000],
+      ],
+    });
+    const all = computeAnalytics([...ITEMS, older], TODAY);
+    expect(all).toMatchObject({ soldCount: 3, earned: 19000 });
+    expect(all.months[0].month).toBe('2025-03');
+    expect(all.months).toHaveLength(22);
+    const year = computeAnalytics([...ITEMS, older], TODAY, 'year');
+    expect(year).toMatchObject({ soldCount: 2, earned: 14000, postedCount: 3 });
+    expect(year.months.map((m) => m.month).slice(0, 2)).toEqual(['2026-01', '2026-02']);
+    expect(computeAnalytics([older], day('2026-02-10'), '12m').soldCount).toBe(1);
   });
 
   it('has nothing to average when nothing was sold', () => {

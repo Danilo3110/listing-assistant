@@ -147,6 +147,8 @@ model ItemEvent {
   date      DateTime  @db.Date
   /// POSTED: the asking price. PRICE: the new price. SOLD: the final price, if given.
   price     Int?
+  /// SOLD: where the buyer found it, if the owner said. Analytics falls back to the only posting.
+  platform  Platform?
   createdAt DateTime  @default(now())
 
   @@index([itemId, date])

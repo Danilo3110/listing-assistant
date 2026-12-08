@@ -11,6 +11,7 @@ import CopyButton from './CopyButton';
 import ListingFields from './ListingFields';
 import { ghostButton, primaryButton } from './styles';
 import { Block } from './Block';
+import { StepMark, useGuide } from './PostGuide';
 import { Spinner } from './Spinner';
 import { useToast } from './Toaster';
 
@@ -40,6 +41,7 @@ export default function ListingText({ itemId, listing, draft, footer, kpFields }
   const { m, format, price } = useI18n();
   const router = useRouter();
   const toast = useToast();
+  const guide = useGuide();
   const [editing, setEditing] = useState(false);
   const [values, setValues] = useState<ListingFormValues>(draft);
   const [errors, setErrors] = useState<ListingErrors>({});
@@ -100,7 +102,8 @@ export default function ListingText({ itemId, listing, draft, footer, kpFields }
       <>
         <Block
           title={m.listing.titleLabel}
-          action={<CopyButton text={listing.title} label={m.listing.copyTitle} />}
+          mark={<StepMark step="title" />}
+          action={<CopyButton text={listing.title} label={m.listing.copyTitle} step="title" />}
         >
           <p className="text-[1.1rem] font-bold">{listing.title}</p>
           {listing.ownerEdited && (
@@ -112,7 +115,10 @@ export default function ListingText({ itemId, listing, draft, footer, kpFields }
 
         <Block
           title={m.listing.price}
-          action={<CopyButton text={String(listing.price)} label={m.listing.copyPrice} />}
+          mark={<StepMark step="price" />}
+          action={
+            <CopyButton text={String(listing.price)} label={m.listing.copyPrice} step="price" />
+          }
         >
           <p className="text-[1.6rem] font-extrabold text-accent">{price(listing.price)}</p>
           {listing.priceNote && (
@@ -152,7 +158,23 @@ export default function ListingText({ itemId, listing, draft, footer, kpFields }
 
         <Block
           title={m.listing.description}
-          action={<CopyButton text={listing.description} label={m.listing.copyDescription} />}
+          mark={<StepMark step="description" />}
+          action={
+            // KP has one description field, so the guide copies the footer along with it.
+            guide && footer ? (
+              <CopyButton
+                text={`${listing.description}\n\n${footer}`}
+                label={m.guide.copyWithFooter}
+                step={['description', 'footer']}
+              />
+            ) : (
+              <CopyButton
+                text={listing.description}
+                label={m.listing.copyDescription}
+                step="description"
+              />
+            )
+          }
         >
           <p className="whitespace-pre-line">{listing.description}</p>
           <button
@@ -168,10 +190,13 @@ export default function ListingText({ itemId, listing, draft, footer, kpFields }
         {footer && (
           <Block
             title={m.listing.footer}
-            action={<CopyButton text={footer} label={m.listing.copyFooter} />}
+            mark={<StepMark step="footer" />}
+            action={<CopyButton text={footer} label={m.listing.copyFooter} step="footer" />}
           >
             <p className="whitespace-pre-line">{footer}</p>
-            <p className="mt-2 text-[0.82rem] text-muted">{m.listing.footerHint}</p>
+            <p className="mt-2 text-[0.82rem] text-muted">
+              {guide ? m.guide.footerHint : m.listing.footerHint}
+            </p>
           </Block>
         )}
       </>

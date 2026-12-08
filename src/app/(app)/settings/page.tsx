@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import HowItWorks from '@/components/HowItWorks';
 import SettingsForm from '@/components/SettingsForm';
 import TwoFactorCard from '@/components/TwoFactorCard';
 import { getI18n } from '@/i18n/server';
@@ -33,6 +34,7 @@ export default async function SettingsPage() {
           <TwoFactorCard enabled={user.twoFactorEnabled === true} />
         </section>
       )}
+      <HowItWorks />
     </div>
   );
 }

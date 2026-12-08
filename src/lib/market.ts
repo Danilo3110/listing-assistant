@@ -141,6 +141,8 @@ export type EventInput = {
   date: string;
   price?: string;
   postings?: { platform: string; url: string }[];
+  /** SOLD: where the buyer found it; empty if the owner doesn't say. */
+  platform?: string;
 };
 
 const eventInputSchema = z.object({
@@ -151,6 +153,7 @@ const eventInputSchema = z.object({
     .array(z.object({ platform: z.string().max(40), url: z.string().max(2000) }))
     .max(20)
     .optional(),
+  platform: z.string().max(40).optional(),
 });
 
 /** The item page's values as a Server Action received them, or null if they aren't. */
@@ -180,7 +183,10 @@ export type EventContext = {
   today: Date;
 };
 
-export type CheckedEvent = MarketEvent & { postings: { platform: Platform; url: string | null }[] };
+export type CheckedEvent = MarketEvent & {
+  platform: Platform | null;
+  postings: { platform: Platform; url: string | null }[];
+};
 
 /** "8.500 din" -> 8500. Empty is null. */
 export function parseAmount(value: string | undefined) {
@@ -237,7 +243,13 @@ export function checkEvent(
     }
   }
 
-  return { data: { type, date, price, postings }, error: null };
+  let platform: Platform | null = null;
+  if (type === 'SOLD' && input.platform) {
+    if (!isPlatform(input.platform)) return { data: null, error: 'unknown' };
+    platform = input.platform;
+  }
+
+  return { data: { type, date, price, platform, postings }, error: null };
 }
 
 /** Copied onto the item so lists and totals don't need the events. */

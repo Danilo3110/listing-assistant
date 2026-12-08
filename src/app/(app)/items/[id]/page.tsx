@@ -3,17 +3,20 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import {
   ArrowLeft,
+  ChevronDown,
   Download,
   ExternalLink,
   FileArchive,
   MessageSquareText,
   Pencil,
 } from 'lucide-react';
+import type { ItemStatus } from '@/generated/prisma/enums';
 import DeleteItemButton from '@/components/DeleteItemButton';
 import { Block } from '@/components/Block';
 import ListingText from '@/components/ListingText';
 import PhotoImg from '@/components/PhotoImg';
 import MarketPanel from '@/components/MarketPanel';
+import { GuideProgress, GuideProvider, PostStep, StepLink, StepMark } from '@/components/PostGuide';
 import StatusBadge from '@/components/StatusBadge';
 import { card, ghostButton } from '@/components/styles';
 import { getI18n } from '@/i18n/server';
@@ -29,7 +32,13 @@ import {
 } from '@/lib/catalog';
 import { getItem, getSettings, type ItemDetails } from '@/lib/items';
 import { dayValue, today } from '@/lib/market';
+import { suggestCut } from '@/lib/pricing';
 import { requireUser } from '@/lib/session';
+
+/** Once it's on the market, the sale is what the owner comes for: it goes above the listing. */
+const MARKET_FIRST: ItemStatus[] = ['POSTED', 'PAUSED', 'REMOVED', 'SOLD'];
+/** Done with: the listing is folded away. */
+const FOLDED: ItemStatus[] = ['SOLD', 'REMOVED'];
 
 export async function generateMetadata({ params }: PageProps<'/items/[id]'>): Promise<Metadata> {
   const id = Number((await params).id);
@@ -92,9 +101,10 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
-export default async function ItemPage({ params }: PageProps<'/items/[id]'>) {
+export default async function ItemPage({ params, searchParams }: PageProps<'/items/[id]'>) {
   const id = Number((await params).id);
   if (!Number.isInteger(id)) notFound();
+  const { step } = await searchParams;
   const [item, settings, t, user] = await Promise.all([
     getItem(id),
     getSettings(),
@@ -136,8 +146,30 @@ export default async function ItemPage({ params }: PageProps<'/items/[id]'>) {
     { label: m.listing.kp.delivery, value: delivery },
   ].filter((field) => field.value);
   const command = <strong>{m.items.command}</strong>;
+  const day = today();
+  const cut = suggestCut(
+    {
+      status: item.status,
+      events: item.events,
+      listingPrice: listing?.price ?? null,
+      minPrice: item.minPrice,
+    },
+    day,
+  );
+  // A written listing not yet on sale: posting it on KP, step by step.
+  const guided = item.status === 'READY' && listing !== null;
+  const steps = [
+    item.finals.length > 0 && 'photos',
+    'title',
+    kpFields.length > 0 && 'kp',
+    'price',
+    'description',
+    settings.footer && 'footer',
+    'post',
+  ].filter((value): value is string => Boolean(value));
+
   const kpForm = kpFields.length > 0 && (
-    <Block title={m.listing.kp.title}>
+    <Block title={m.listing.kp.title} mark={<StepMark step="kp" />}>
       <p className="mb-3 text-[0.85rem] text-muted">{m.listing.kp.hint}</p>
       <dl className="grid gap-x-6 gap-y-2.5 rounded-xl bg-paper px-4 py-3 text-[0.95rem] sm:grid-cols-2">
         {kpFields.map((field) => (
@@ -147,6 +179,123 @@ export default async function ItemPage({ params }: PageProps<'/items/[id]'>) {
         ))}
       </dl>
     </Block>
+  );
+
+  const listingBody = (
+    <>
+      {guided && <GuideProgress />}
+
+      {item.finals.length > 0 ? (
+        <Block
+          title={m.listing.photos}
+          mark={<StepMark step="photos" />}
+          action={
+            <StepLink
+              step="photos"
+              href={`/api/items/${item.id}/zip`}
+              className={`${ghostButton} min-h-10 px-4 text-[0.88rem]`}
+            >
+              <FileArchive size={17} aria-hidden="true" />
+              {m.listing.zip}
+            </StepLink>
+          }
+        >
+          <PhotoGrid photos={item.finals} name={heading} final t={t} />
+          <p className="mt-2 text-[0.82rem] text-muted">{m.listing.order}</p>
+        </Block>
+      ) : (
+        listing && <p className="text-[0.92rem] text-muted">{m.listing.noFinals}</p>
+      )}
+
+      <ListingText
+        key={listing?.updatedAt.toISOString() ?? 'new'}
+        itemId={item.id}
+        listing={
+          listing && {
+            title: listing.title,
+            description: listing.description,
+            price: listing.price,
+            priceNote: listing.priceNote,
+            comparables: listing.comparables,
+            kpCategory: listing.kpCategory,
+            ownerEdited: listing.ownerEdited,
+          }
+        }
+        draft={{
+          title: item.name,
+          description: '',
+          price: item.priceEstimate ? String(item.priceEstimate) : '',
+          kpCategory: kpCategory ?? '',
+        }}
+        footer={settings.footer}
+        kpFields={kpForm}
+      />
+
+      {guided && <PostStep itemId={item.id} price={listing.price} today={dayValue(day)} />}
+
+      {listing?.productUrl && (
+        <Block title={m.listing.product}>
+          <a
+            href={listing.productUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 font-bold text-primary underline underline-offset-2"
+          >
+            {listing.productName || m.listing.productPage}
+            <ExternalLink size={15} aria-hidden="true" />
+          </a>
+        </Block>
+      )}
+    </>
+  );
+
+  const listingSection = FOLDED.includes(item.status) ? (
+    <details className={`${card} group`}>
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
+        <h2 id="listing-title" className="text-lg">
+          {m.listing.title}
+        </h2>
+        <span className="inline-flex items-center gap-1 text-[0.88rem] font-bold text-muted">
+          <span className="group-open:hidden">{m.item.showListing}</span>
+          <span className="hidden group-open:inline">{m.item.hideListing}</span>
+          <ChevronDown size={17} aria-hidden="true" className="transition group-open:rotate-180" />
+        </span>
+      </summary>
+      <div className="mt-5 grid gap-5">{listingBody}</div>
+    </details>
+  ) : (
+    <section aria-labelledby="listing-title" className={`${card} grid gap-5`}>
+      <h2 id="listing-title" className="text-lg">
+        {m.listing.title}
+      </h2>
+      {listingBody}
+    </section>
+  );
+
+  const marketSection = (
+    <section aria-labelledby="market-title" className={`${card} grid gap-5`}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="market-title" className="text-lg">
+          {m.market.title}
+        </h2>
+        <StatusBadge status={item.status} />
+      </div>
+      <MarketPanel
+        itemId={item.id}
+        status={item.status}
+        hasListing={listing !== null}
+        listingPrice={listing?.price ?? null}
+        createdAt={item.createdAt}
+        updatedAt={item.updatedAt}
+        listingAt={listing?.updatedAt ?? null}
+        events={item.events}
+        postings={item.postings}
+        today={dayValue(day)}
+        guided={guided}
+        cut={cut}
+        openCut={step === 'cut'}
+      />
+    </section>
   );
 
   return (
@@ -180,90 +329,23 @@ export default async function ItemPage({ params }: PageProps<'/items/[id]'>) {
         </div>
       )}
 
-      <section aria-labelledby="listing-title" className={`${card} grid gap-5`}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 id="listing-title" className="text-lg">
-            {m.listing.title}
-          </h2>
-          {item.finals.length > 0 && (
-            <a
-              href={`/api/items/${item.id}/zip`}
-              className={`${ghostButton} min-h-10 px-4 text-[0.88rem]`}
-            >
-              <FileArchive size={17} aria-hidden="true" />
-              {m.listing.zip}
-            </a>
+      {MARKET_FIRST.includes(item.status) ? (
+        <>
+          {marketSection}
+          {listingSection}
+        </>
+      ) : (
+        <>
+          {guided ? (
+            <GuideProvider itemId={item.id} steps={steps}>
+              {listingSection}
+            </GuideProvider>
+          ) : (
+            listingSection
           )}
-        </div>
-
-        {item.finals.length > 0 ? (
-          <div>
-            <PhotoGrid photos={item.finals} name={heading} final t={t} />
-            <p className="mt-2 text-[0.82rem] text-muted">{m.listing.order}</p>
-          </div>
-        ) : (
-          listing && <p className="text-[0.92rem] text-muted">{m.listing.noFinals}</p>
-        )}
-
-        <ListingText
-          key={listing?.updatedAt.toISOString() ?? 'new'}
-          itemId={item.id}
-          listing={
-            listing && {
-              title: listing.title,
-              description: listing.description,
-              price: listing.price,
-              priceNote: listing.priceNote,
-              comparables: listing.comparables,
-              kpCategory: listing.kpCategory,
-              ownerEdited: listing.ownerEdited,
-            }
-          }
-          draft={{
-            title: item.name,
-            description: '',
-            price: item.priceEstimate ? String(item.priceEstimate) : '',
-            kpCategory: kpCategory ?? '',
-          }}
-          footer={settings.footer}
-          kpFields={kpForm}
-        />
-
-        {listing?.productUrl && (
-          <Block title={m.listing.product}>
-            <a
-              href={listing.productUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 font-bold text-primary underline underline-offset-2"
-            >
-              {listing.productName || m.listing.productPage}
-              <ExternalLink size={15} aria-hidden="true" />
-            </a>
-          </Block>
-        )}
-      </section>
-
-      <section aria-labelledby="market-title" className={`${card} grid gap-5`}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 id="market-title" className="text-lg">
-            {m.market.title}
-          </h2>
-          <StatusBadge status={item.status} />
-        </div>
-        <MarketPanel
-          itemId={item.id}
-          status={item.status}
-          hasListing={listing !== null}
-          listingPrice={listing?.price ?? null}
-          createdAt={item.createdAt}
-          updatedAt={item.updatedAt}
-          listingAt={listing?.updatedAt ?? null}
-          events={item.events}
-          postings={item.postings}
-          today={dayValue(today())}
-        />
-      </section>
+          {marketSection}
+        </>
+      )}
 
       <section aria-labelledby="input-title" className={`${card} grid gap-5`}>
         <div className="flex flex-wrap items-center justify-between gap-3">

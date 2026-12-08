@@ -4,10 +4,12 @@ import type { ItemStatus } from '@/generated/prisma/enums';
 import type { AnalyticsItem } from './analytics';
 import {
   FEATURE_KEYS,
+  GROUP_KEYS,
   MEASUREMENT_KEYS,
   STATUS_KEYS,
   type FeatureKey,
   type MeasurementKey,
+  type StatusGroup,
 } from './catalog';
 import { db } from './db';
 import type { ItemFormValues } from './item';
@@ -64,10 +66,15 @@ export function readComparables(value: Prisma.JsonValue): Comparable[] {
   });
 }
 
-export async function getItemList(status?: ItemStatus) {
+export function isGroup(value: unknown): value is StatusGroup {
+  return GROUP_KEYS.includes(value as StatusGroup);
+}
+
+/** All of the user's items, newest first: the list filters them, and the to-do needs them all. */
+export async function getItemList() {
   const user = await requireUser();
   const items = await db.item.findMany({
-    where: { userId: user.id, ...(status ? { status } : {}) },
+    where: { userId: user.id },
     orderBy: { createdAt: 'desc' },
     include: {
       // FINAL comes after ORIGINAL in the enum, so desc puts the listing cover first.
@@ -88,24 +95,6 @@ export async function getItemList(status?: ItemStatus) {
   }));
 }
 
-export async function getStats() {
-  const user = await requireUser();
-  const [groups, sold] = await Promise.all([
-    db.item.groupBy({ by: ['status'], where: { userId: user.id }, _count: { _all: true } }),
-    db.item.aggregate({
-      where: { userId: user.id, status: 'SOLD' },
-      _sum: { soldPrice: true },
-    }),
-  ]);
-  const counts = Object.fromEntries(STATUS_KEYS.map((status) => [status, 0])) as Record<
-    ItemStatus,
-    number
-  >;
-  for (const group of groups) counts[group.status] = group._count._all;
-  const total = STATUS_KEYS.reduce((sum, status) => sum + counts[status], 0);
-  return { counts, total, earned: sold._sum.soldPrice ?? 0 };
-}
-
 /** Every item with its market events, for computeAnalytics. */
 export async function getAnalyticsItems(): Promise<AnalyticsItem[]> {
   const user = await requireUser();
@@ -117,14 +106,17 @@ export async function getAnalyticsItems(): Promise<AnalyticsItem[]> {
       category: true,
       status: true,
       originalPrice: true,
+      minPrice: true,
       listing: { select: { title: true, price: true } },
-      events: { select: { id: true, type: true, date: true, price: true } },
+      events: { select: { id: true, type: true, date: true, price: true, platform: true } },
+      postings: { select: { platform: true } },
     },
   });
-  return items.map(({ name, listing, ...item }) => ({
+  return items.map(({ name, listing, postings, ...item }) => ({
     ...item,
     title: listing?.title || name,
     listingPrice: listing?.price ?? null,
+    postings: postings.map((posting) => posting.platform),
   }));
 }
 
@@ -140,7 +132,7 @@ export async function getItem(id: number) {
       listing: true,
       events: {
         orderBy: [{ date: 'asc' }, { id: 'asc' }],
-        select: { id: true, type: true, date: true, price: true },
+        select: { id: true, type: true, date: true, price: true, platform: true },
       },
       postings: { orderBy: { createdAt: 'asc' }, select: { id: true, platform: true, url: true } },
     },

@@ -55,7 +55,7 @@ describe('recordEvent', () => {
     });
     expect(result).toEqual({ ok: true });
     expect(db.itemEvent.create).toHaveBeenCalledWith({
-      data: { itemId: 1, type: 'POSTED', date: day('2026-12-01'), price: 8000 },
+      data: { itemId: 1, type: 'POSTED', date: day('2026-12-01'), price: 8000, platform: null },
     });
     expect(db.posting.createMany).toHaveBeenCalledWith({
       data: [{ itemId: 1, platform: 'KUPUJEMPRODAJEM', url: null }],
@@ -92,6 +92,14 @@ describe('recordEvent', () => {
     expect(queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
       findFirst.mock.invocationCallOrder[0],
     );
+  });
+
+  it('saves where a sale came from', async () => {
+    item('POSTED', [{ id: 1, type: 'POSTED', date: day('2026-11-20'), price: 8000 }]);
+    await recordEvent(1, { type: 'SOLD', date: '2026-12-03', price: '7000', platform: 'FACEBOOK' });
+    expect(db.itemEvent.create).toHaveBeenCalledWith({
+      data: { itemId: 1, type: 'SOLD', date: day('2026-12-03'), price: 7000, platform: 'FACEBOOK' },
+    });
   });
 
   it('only looks at the signed-in user’s items', async () => {

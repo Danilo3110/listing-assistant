@@ -38,12 +38,19 @@ import {
   undoLastEvent,
   type MarketResult,
 } from '@/lib/market-actions';
+import type { PriceCut } from '@/lib/pricing';
 import { Block } from './Block';
 import { chip, ghostButton, hint, iconButton, input, label, primaryButton } from './styles';
 import { Spinner } from './Spinner';
 import { useToast } from './Toaster';
 
-export type PanelEvent = { id: number; type: EventType; date: Date; price: number | null };
+export type PanelEvent = {
+  id: number;
+  type: EventType;
+  date: Date;
+  price: number | null;
+  platform: Platform | null;
+};
 export type PanelPosting = { id: number; platform: Platform; url: string | null };
 
 type Props = {
@@ -59,6 +66,12 @@ type Props = {
   postings: PanelPosting[];
   /** Today in Belgrade as "2026-12-05", computed on the server so server and client agree. */
   today: string;
+  /** Posting goes through the guide above, so it isn't offered here. */
+  guided?: boolean;
+  /** A lower price to suggest, when the ad has sat at one too long. */
+  cut?: PriceCut | null;
+  /** Open the price form with the suggestion, as the to-do list's link asks. */
+  openCut?: boolean;
 };
 
 const ICONS: Record<EventType, LucideIcon> = {
@@ -146,13 +159,19 @@ export default function MarketPanel({
   events,
   postings,
   today,
+  guided = false,
+  cut = null,
+  openCut = false,
 }: Props) {
   const { m, format, plural, price, date, dateTime } = useI18n();
-  const [open, setOpen] = useState<EventType | null>(null);
+  const cutNow = status === 'POSTED' ? cut : null;
+  const [open, setOpen] = useState<EventType | null>(openCut && cutNow ? 'PRICE' : null);
   const [day, setDay] = useState(today);
-  const [amount, setAmount] = useState('');
+  const [amount, setAmount] = useState(openCut && cutNow ? String(cutNow.price) : '');
   // Selected platforms, each with its ad link.
   const [places, setPlaces] = useState<Partial<Record<Platform, string>>>({});
+  // Where it sold: the only place it was posted, unless the owner picks another.
+  const [soldVia, setSoldVia] = useState<Platform | null>(null);
   const action = useMarketAction();
 
   const sorted = sortEvents(events);
@@ -163,18 +182,31 @@ export default function MarketPanel({
   const now = currentPrice(events, listingPrice);
   const first = firstPrice(events, listingPrice);
 
-  const steps = nextEvents(status, hasListing);
-  const main: EventType = steps.includes('POSTED') ? 'POSTED' : 'SOLD';
+  const steps = nextEvents(status, hasListing).filter((type) => !guided || type !== 'POSTED');
+  // Before it's on sale, selling it is the odd case: nothing is the main step then.
+  const main: EventType | null = steps.includes('POSTED')
+    ? 'POSTED'
+    : status === 'READY' || status === 'WAITING'
+      ? null
+      : 'SOLD';
+  const linked = postings.filter((posting) => posting.url);
   const ordered = [...steps].sort((a, b) => Number(b === main) - Number(a === main));
 
-  function start(type: EventType) {
+  function start(type: EventType, preset?: number) {
     action.clear();
     setOpen(type);
     setDay(today);
     setAmount(
-      type === 'POSTED' ? String(listingPrice ?? '') : type === 'SOLD' ? String(now ?? '') : '',
+      preset !== undefined
+        ? String(preset)
+        : type === 'POSTED'
+          ? String(listingPrice ?? '')
+          : type === 'SOLD'
+            ? String(now ?? '')
+            : '',
     );
     setPlaces(type === 'POSTED' ? { KUPUJEMPRODAJEM: '' } : {});
+    setSoldVia(postings.length === 1 ? postings[0].platform : null);
   }
 
   function togglePlace(platform: Platform) {
@@ -195,7 +227,14 @@ export default function MarketPanel({
       url: places[platform] ?? '',
     }));
     action.run(
-      () => recordEvent(itemId, { type, date: day, price: amount, postings: chosen }),
+      () =>
+        recordEvent(itemId, {
+          type,
+          date: day,
+          price: amount,
+          postings: chosen,
+          platform: type === 'SOLD' ? (soldVia ?? '') : undefined,
+        }),
       format(m.toast.event, { event: m.market.events[type] }),
       () => setOpen(null),
     );
@@ -269,6 +308,46 @@ export default function MarketPanel({
             )}
           </div>
 
+          {open === 'PRICE' && (
+            <p className="text-[0.88rem] leading-snug text-muted">
+              {m.market.priceReminder}{' '}
+              {linked.map((posting) => (
+                <a
+                  key={posting.id}
+                  href={posting.url ?? undefined}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mr-3 inline-flex items-center gap-1 font-bold text-primary underline underline-offset-2"
+                >
+                  {format(m.market.openAdOn, { platform: m.market.platforms[posting.platform] })}
+                  <ExternalLink size={14} aria-hidden="true" />
+                </a>
+              ))}
+            </p>
+          )}
+
+          {open === 'SOLD' && (
+            <fieldset>
+              <legend className={label}>{m.market.soldWhere}</legend>
+              <p className="mb-2 text-[0.82rem] leading-snug text-muted">
+                {m.market.soldWhereHint}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {PLATFORM_KEYS.map((platform) => (
+                  <button
+                    key={platform}
+                    type="button"
+                    aria-pressed={soldVia === platform}
+                    onClick={() => setSoldVia(soldVia === platform ? null : platform)}
+                    className={chip}
+                  >
+                    {m.market.platforms[platform]}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+          )}
+
           {open === 'POSTED' && (
             <fieldset>
               <legend className={label}>{m.market.where}</legend>
@@ -327,6 +406,24 @@ export default function MarketPanel({
       ) : (
         (ordered.length > 0 || status === 'READY') && (
           <div className="grid gap-3">
+            {cutNow && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-accent-soft px-4 py-3">
+                <p className="text-[0.95rem]">
+                  <strong className="text-accent">
+                    {format(m.market.cutTitle, { days: plural(m.market.days, cutNow.days) })}
+                  </strong>{' '}
+                  {m.market.cutText}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => start('PRICE', cutNow.price)}
+                  className={primaryButton}
+                >
+                  <Tag size={17} aria-hidden="true" />
+                  {format(m.market.cutTo, { price: price(cutNow.price) })}
+                </button>
+              </div>
+            )}
             <div className="flex flex-wrap gap-2">
               {ordered.map((type) => {
                 const Icon = ICONS[type];
@@ -370,7 +467,10 @@ export default function MarketPanel({
             <li key={event.id} className="flex items-baseline justify-between gap-3">
               <span>
                 <span className="font-bold">{m.market.events[event.type]}</span>{' '}
-                <span className="text-muted">· {date(event.date)}</span>
+                <span className="text-muted">
+                  · {date(event.date)}
+                  {event.platform && ` · ${m.market.platforms[event.platform]}`}
+                </span>
               </span>
               {event.price !== null && (
                 <span className="shrink-0 font-bold tabular-nums">{price(event.price)}</span>
